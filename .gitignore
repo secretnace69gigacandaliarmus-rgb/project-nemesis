@@ -1,0 +1,15 @@
+/.gradle/
+/build/
+/run/
+/run-*/
+/out/
+/bin/
+/mcmodsrepo/
+.idea/
+*.iml
+*.ipr
+*.iws
+.classpath
+.project
+.settings/
+__pycache__/

@@ -131,16 +131,16 @@ public class NemesisEditorScreen extends Screen {
         this.addButton("folder", x + 105, 156, 101, () -> Util.getPlatform().openFile(SkinLoader.folder().toFile()));
 
         int bottom = HEIGHT - 26;
-        this.addButton("save", x, bottom, 62, () -> {
+        this.addButton("save", x, bottom, 60, () -> {
             this.save();
             this.onClose();
         });
-        this.addButton("cancel", x + 66, bottom, 62, this::onClose);
-        this.addButton("gear", x + 132, bottom, 74, () -> {
+        this.addButton("cancel", x + 64, bottom, 62, this::onClose);
+        this.addButton("gear", x + 130, bottom, 66, () -> {
             this.save();
             this.send(EditorActionPacket.Action.OPEN_GEAR);
         });
-        this.addButton("use_for_new_ones", x + 210, bottom, 86, () -> {
+        this.addButton("use_for_new_ones", x + 200, bottom, 96, () -> {
             this.save();
             this.send(EditorActionPacket.Action.USE_FOR_NEW_ONES);
         });

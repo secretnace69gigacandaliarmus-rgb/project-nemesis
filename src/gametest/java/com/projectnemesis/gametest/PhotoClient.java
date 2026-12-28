@@ -1,5 +1,7 @@
 package com.projectnemesis.gametest;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.projectnemesis.ProjectNemesis;
 import com.projectnemesis.client.SkinLoader;
 import com.projectnemesis.client.screen.GearScreen;
@@ -15,6 +17,7 @@ import net.minecraft.client.MouseHandler;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.resources.sounds.Sound;
 import net.minecraft.client.sounds.SoundManager;
@@ -23,6 +26,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -52,6 +56,7 @@ import net.minecraftforge.registries.RegistryObject;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.Reader;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -201,6 +206,7 @@ public final class PhotoClient {
         photo("06_tool_in_hand");
         act("right-click", () -> MC.gameMode.interact(MC.player, nemesisOnClient(), InteractionHand.MAIN_HAND));
         step("editor opens", 20, () -> MC.screen instanceof NemesisEditorScreen);
+        act("labels fit", PhotoClient::checkLabels);
         photo("07_editor_own_look");
 
         act("type", () -> {
@@ -352,6 +358,28 @@ public final class PhotoClient {
             SkinLoader.forget(skin);
         }
         return loaded.state() == SkinLoader.State.READY;
+    }
+
+    /** No label of the editor may be wider than its button, in any language of the mod. */
+    private static void checkLabels() {
+        for (String language : new String[]{"en_us", "de_de"}) {
+            JsonObject texts;
+            try (Reader reader = MC.getResourceManager().openAsReader(ProjectNemesis.id("lang/" + language + ".json"))) {
+                texts = JsonParser.parseReader(reader).getAsJsonObject();
+            } catch (IOException e) {
+                throw new IllegalStateException(e);
+            }
+            List<String> tooWide = new ArrayList<>();
+            for (GuiEventListener child : MC.screen.children()) {
+                if (child instanceof Button button && button.getMessage().getContents() instanceof TranslatableContents label) {
+                    String text = texts.get(label.getKey()).getAsString();
+                    if (MC.font.width(text) > button.getWidth() - 4) {
+                        tooWide.add(text);
+                    }
+                }
+            }
+            result(tooWide.isEmpty(), "All button labels fit in " + language + (tooWide.isEmpty() ? "" : ", except " + tooWide));
+        }
     }
 
     private static void checkSounds() {
@@ -514,7 +542,12 @@ public final class PhotoClient {
             if (age == 1) {
                 start[0] = frames;
                 MC.options.hideGui = MC.screen == null && !name.contains("tool") && !name.contains("names");
-                moveMouse(name.contains("help") ? helpButton().getX() + 7 : 1, name.contains("help") ? helpButton().getY() + 7 : 1);
+                if (name.contains("help")) {
+                    moveMouse(helpButton().getX() + 7, helpButton().getY() + 7);
+                } else {
+                    // In front of his face, where no button is
+                    moveMouse(MC.getWindow().getGuiScaledWidth() / 2 + 107, MC.getWindow().getGuiScaledHeight() / 2 - 26);
+                }
             }
             if (frames < start[0] + 3) {
                 return false;

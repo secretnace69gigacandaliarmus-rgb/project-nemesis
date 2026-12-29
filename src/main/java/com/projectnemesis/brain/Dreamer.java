@@ -71,6 +71,15 @@ public final class Dreamer {
 
     /** @param understanding share of what the player did that he would have guessed, null for mobs */
     public record Result(Region region, int fights, float before, float after, @Nullable Region mirror, @Nullable Float understanding, float toughness) {
+        /** Otherwise he forgets this dream and stays as he was. */
+        public boolean helped() {
+            return this.after >= this.before - 0.04F;
+        }
+
+        /** His chance to win from now on. */
+        public float chance() {
+            return this.helped() ? this.after : this.before;
+        }
     }
 
     public Dreamer(MinecraftServer server) {

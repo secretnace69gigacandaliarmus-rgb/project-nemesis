@@ -90,14 +90,14 @@ Measured in the real game, on GitHub, with every push:
 
 | Opponent | Fights won before | After practicing once |
 |---|---|---|
-| Very good player, fast and precise | 12 of 40 | **25 of 40** |
-| Ravager | 1 of 30 | **11 of 30** |
-| Iron golem | 28 of 30 | 30 of 30 |
-| Player behind a shield | 40 of 40 | 40 of 40 |
-| Player who goes for critical hits | 36 of 40 | 36 of 40 |
+| Very good player, fast and precise | 49 of 120 | **74 of 120** |
+| Ravager | 1 of 90 | **61 of 90** |
+| Iron golem | 85 of 90 | 90 of 90 |
+| Player behind a shield | 120 of 120 | 120 of 120 |
+| Player who goes for critical hits | 104 of 120 | 107 of 120 |
 
-The players in this table are programs. How he does against you is something only you can find out. Results differ from run to run,
-because he never practices the same way twice: in another run he won 22 of 30 fights against the ravager after practicing.
+These are three test runs added up. They differ, because he never practices the same way twice: against the ravager he won 11, 20 and
+30 of 30 fights after practicing. The players in this table are programs. How he does against you is something only you can find out.
 
 ## Good to know
 

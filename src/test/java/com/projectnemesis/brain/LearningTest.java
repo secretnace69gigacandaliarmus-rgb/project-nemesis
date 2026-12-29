@@ -121,6 +121,16 @@ class LearningTest {
         assertTrue(changed > 0, "Nothing was learned");
     }
 
+    @Test
+    void staysAsHeWasIfPracticeDidNotHelp() {
+        Dreamer.Result worse = new Dreamer.Result(null, 1500, 0.81F, 0.7F, null, null, 1.0F);
+        assertTrue(!worse.helped());
+        assertEquals(0.81F, worse.chance(), "He still has the chance he had before");
+        Dreamer.Result better = new Dreamer.Result(null, 1500, 0.4F, 0.7F, null, null, 1.0F);
+        assertTrue(better.helped());
+        assertEquals(0.7F, better.chance());
+    }
+
     /** Somebody who always does the same thing should be easy to predict. */
     @Test
     void anImaginedBossBecomesAsDangerousAsTheRealOne() {

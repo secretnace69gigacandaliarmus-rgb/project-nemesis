@@ -158,14 +158,12 @@ public final class Learning {
             if (result.understanding() != null) {
                 player.understanding = result.understanding();
             }
-            boolean better = result.after() >= result.before() - 0.04F;
-            if (better) {
+            if (result.helped()) {
                 this.memory.learned(key, result.region());
-                player.chance = result.after();
             }
+            player.chance = result.chance();
             if (player.chanceAtFirst < 0.0F) {
                 player.chanceAtFirst = result.before();
-                player.chance = Math.max(player.chance, 0.0F);
             }
             player.dreams += result.fights();
             this.woke(player.name, result);
@@ -179,13 +177,12 @@ public final class Learning {
         String key = Knowledge.mobKey(mob.key);
         Dreamer.Order order = this.order(key, mob.key, this.memory.region(key, Instinct.get().mob), null, null, null, mob);
         return this.dreamer.dream(order, result -> {
-            if (result.after() >= result.before() - 0.04F) {
+            if (result.helped()) {
                 this.memory.learned(key, result.region());
-                mob.chance = result.after();
             }
+            mob.chance = result.chance();
             if (mob.chanceAtFirst < 0.0F) {
                 mob.chanceAtFirst = result.before();
-                mob.chance = Math.max(mob.chance, 0.0F);
             }
             mob.dreams += result.fights();
             mob.toughness = result.toughness();
@@ -200,8 +197,8 @@ public final class Learning {
         knowledge.experience += 5.0 * NemesisConfig.EXPERIENCE_FACTOR.get();
         knowledge.write(this.now(), "dreamed", name, result.fights());
         this.levelUp(before);
-        ProjectNemesis.LOGGER.info("Nemesis has imagined {} fights against {}. His chance to win went from {} % to {} %.",
-                result.fights(), name, Math.round(result.before() * 100.0F), Math.round(result.after() * 100.0F));
+        ProjectNemesis.LOGGER.info("Nemesis has imagined {} fights against {}. His chance to win went from {} % to {} %{}.", result.fights(), name,
+                Math.round(result.before() * 100.0F), Math.round(result.after() * 100.0F), result.helped() ? "" : ", so he stays as he was");
     }
 
     /** Goes on practicing against a player who is still too strong. Called now and then while nothing else happens. */

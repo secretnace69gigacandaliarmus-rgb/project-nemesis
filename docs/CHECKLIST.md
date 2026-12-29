@@ -1,88 +1,53 @@
 # Checklist
 
-| Phase | Content | Status |
-|---|---|---|
-| 1 | Project, registration, attributes, basic Nemesis, editor | **done** |
-| 2 | Brain, perception, decisions, combat states | next |
-| 3 | Player behavior profiles | open |
-| 4 | Rewards, learning, tactic library | open |
-| 5 | Short, medium and long-term memory | open |
-| 6 | Unknown mobs and bosses | open |
-| 7 | Hunting and tracking, appears in survival worlds | open |
-| 8 | Evolution, gear progression, personality | open |
-| 9 | Commands, config, multiplayer, performance | open |
-| 10 | Integration tests, documentation, final check | open |
+Everything is built, there are no phases left. The first table is what the tests check on GitHub for every push, the second one is
+what only a person can judge.
 
-## Phase 1
+## Tested automatically
 
-### Done
-
-- [x] Forge project with Gradle wrapper, Forge 47.3.0, official mappings, Java 17
-- [x] Entry point and registries for entity, items, sounds, menu and creative tab
-- [x] Attributes: 40 health, 2 armor, 4 damage, attack speed like a player, 0.3 speed, 40 blocks sight
-- [x] Senses: needs a clear view, searches the last known position, no knowledge through walls
-- [x] Fighting: reach measured to the hitbox, pace from the weapon, no hits through walls
-- [x] Persistent: no despawning, damaged save data becomes defaults, survives a server restart
-- [x] His own model with animations for calm and fighting, glowing eyes, armor and weapons visible
-- [x] His own sound events with subtitles, texts in English and German
-- [x] Editor on request: name, skin, starter gear, template for new ones
-- [x] Automatic tests on four levels, run by GitHub for every push
-
-### Dependencies
-
-Only Forge. JUnit 5 is used for the unit tests and is not part of the jar.
-
-### Possible build problems
-
-- None open. The project compiles without warnings.
-- The first build downloads and prepares Forge and Minecraft, which takes a few minutes. Later builds are fast.
-- Gradle itself must run on Java 17 to 22. Newer versions of Java are not supported by Gradle 8.8.
-- The Forge plugin is limited to versions 6.0 to 6.1. Version 7 needs a different `build.gradle`.
-
-### Files
-
-| File | Purpose |
+| What | Where |
 |---|---|
-| `build.gradle`, `settings.gradle`, `gradle.properties` | build, versions, test tasks |
-| `gradlew`, `gradlew.bat`, `gradle/wrapper/*` | Gradle wrapper |
-| `.github/workflows/build.yml` | builds and tests on GitHub |
-| `src/main/java/com/projectnemesis/` | |
-| `ProjectNemesis.java` | entry point |
-| `registry/ModEntities.java`, `ModItems.java`, `ModSounds.java`, `ModMenus.java`, `ModCreativeTabs.java` | registration |
-| `events/ModBusEvents.java` | attributes, network and creative tab at game start |
-| `entity/NemesisEntity.java` | the body |
-| `entity/AttackTiming.java` | attack speed to pause between swings |
-| `entity/ai/NemesisMeleeGoal.java` | chase and attack without knowledge through walls |
-| `customization/Appearance.java` | name, color and skin, always valid |
-| `customization/SkinSource.java` | understands the text of the skin field |
-| `customization/GearTags.java` | saves items with their slot |
-| `customization/GearMenu.java` | menu for gear and bag |
-| `customization/StarterTemplate.java` | how new ones start, saved with the world |
-| `customization/NemesisToolItem.java` | opens the editor |
-| `networking/ModNetwork.java`, `OpenEditorPacket.java`, `SaveAppearancePacket.java`, `EditorActionPacket.java` | messages of the editor |
-| `client/ClientModEvents.java` | registration on the client |
-| `client/NemesisModel.java`, `NemesisPose.java`, `NemesisGlowLayer.java`, `NemesisRenderer.java` | his look |
-| `client/SkinnedNemesisModel.java`, `SkinLoader.java` | player skins |
-| `client/screen/NemesisEditorScreen.java`, `GearScreen.java` | editor and gear window |
-| `src/main/resources/` | |
-| `META-INF/mods.toml`, `pack.mcmeta`, `logo.png` | description for Forge |
-| `assets/projectnemesis/` | textures, item models, sounds, texts |
-| `data/projectnemesis/loot_tables/entities/nemesis.json` | defeated by a player, he drops an echo shard with a chance of 25 % |
-| `src/test/java/com/projectnemesis/` | unit tests: `AttackTimingTest`, `AppearanceTest`, `SkinSourceTest`, `ResourcesTest` |
-| `src/gametest/java/com/projectnemesis/gametest/` | world tests: `BodyTests`, `SaveTests`, `EditorTests`, helper `Arena`, client test `PhotoClient` |
-| `src/gametest/resources/.../arena.nbt` | the test arena |
-| `tools/make_textures.py`, `make_test_arena.py` | create textures and arena |
-| `tools/server-test.sh`, `gametest-server.properties`, `photo-options.txt` | test on a real server, test settings |
+| He is a player: size, health, reach, survival mode, name in the player list | `BodyTests`, `PhotoClient` |
+| Walking, sprinting and jumping at the speed of a player, falling hurts, hits push him back | `BodyTests`, `FightTest` |
+| Never hits from more than 3 blocks, measured from his eyes, from where the other sees him, and on the screen of a real client | `BodyTests`, `PhotoClient` |
+| Only the sounds of a player | `PhotoClient` |
+| Comes from 300 blocks away through land nobody else keeps loaded | `BodyTests` |
+| Finds players in hills, forests, caves and on towers of a normal world | `WildTests` |
+| Goes around walls, digs into closed rooms, opens doors, bridges lava, climbs towers, also in the sea | `BodyTests` |
+| Swims with the sprint key and comes up to breathe | `BodyTests` |
+| Follows into the Nether | `LifeTests` |
+| Beats zombies, skeletons, a vindicator, and measures how they fight | `BrainTests` |
+| Mobs without attack values stay unknown, bosses are recognized | `BrainTests` |
+| Fights, notices habits, copies the player, practices, saves all of it | `BrainTests` |
+| Is better after practicing than before, against players and bosses | `ProofTests` |
+| Remembers how dangerous somebody really was, so he does not practice against somebody weaker | `MemoryTest` |
+| Network, learning rule, rewards, simulator against the numbers of the game | `NetworkTest`, `FightTest`, `LearningTest` |
+| Several players are never mixed up, bosses are remembered, damaged data does not stop anything | `MemoryTest` |
+| Dies, drops only what he has collected, comes back with his memory | `LifeTests` |
+| Leaves with the last player, goes on where he was | `LifeTests`, `server-test.sh` |
+| Brings the same gear as his prey, and an axe against somebody who hides behind a shield | `LifeTests`, `PhotoClient` |
+| Eats, picks up only what helps him | `BodyTests` |
+| Players can sleep although he does not | `LifeTests` |
+| Can hurt players where `pvp=false` | `BodyTests` |
+| Erasing him deletes his files | `LifeTests` |
+| Editor: name, color, skin from a file, HTML code and a real player, gear, template, rights | `EditorTests`, `PhotoClient` |
+| All buttons fit in English and German | `PhotoClient` |
+| The finished jar on a real Forge server, with a restart and without an error in the log | `server-test.sh` |
 
-### Try it yourself
+## To try yourself
 
-- [ ] Creative: place him with the egg, look at him from all sides, by day and by night
-- [ ] Right-click with the Nemesis Tool, set a name, your own skin and some gear, save
-- [ ] "Use for new ones", then place another one: same name, skin and gear
-- [ ] Switch to survival at a distance: you hear that he found you, his eyes flare up, he comes
-- [ ] Walk away (he catches you), then sprint away (you escape)
-- [ ] Break his line of sight around a corner: he checks the spot and stops there
-- [ ] Drop a better sword in front of him, he takes it
-- [ ] Let a mob from another mod attack him, he fights back
-- [ ] Leave the world and come back: he is still there with everything
-- [ ] Defeat him: he drops his gear and his bag
+- [ ] Call him in your own world with your usual mods and fight him three times. Is the third fight harder than the first?
+- [ ] Look at **Brain** in the editor after each fight. Do the habits describe how you play?
+- [ ] Set him on a boss you have trouble with, from vanilla or another mod.
+- [ ] Is NORMAL right for you? Otherwise change `difficulty` in the settings.
+- [ ] Play with friends on a server: everybody sees the same name and skin.
+
+## Known limits
+
+- He does not mine, craft or trade to get better gear. He copies yours, uses what you give him and picks up better things.
+- He does not use ender pearls, boats, elytra, beds or crystals as weapons.
+- He has to hold his breath: a room more than about 20 blocks below the surface of the sea is out of his reach.
+- Attacks he has never seen, like the sonic boom of a Warden, hit him at least once. Practice does not include special effects of
+  modded bosses, only damage, reach, rhythm, projectiles, area attacks and speed.
+- On a server he counts as a player and takes one place.
+- If the server is busy, he practices more slowly.

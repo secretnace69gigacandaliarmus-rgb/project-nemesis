@@ -6,7 +6,9 @@ import gzip
 import pathlib
 import struct
 
-TARGET = pathlib.Path(__file__).resolve().parent.parent / "src/gametest/resources/data/projectnemesis/structures/arena.nbt"
+RESOURCES = pathlib.Path(__file__).resolve().parent.parent / "src/gametest/resources/data"
+# The normal tests, and the two long ones that only run on request
+TARGETS = [RESOURCES / name / "structures/arena.nbt" for name in ("projectnemesis", "projectnemesis_proof", "projectnemesis_wild")]
 DATA_VERSION = 3465  # Minecraft 1.20.1
 SIZE = (24, 8, 24)
 WALL_HEIGHT = 5
@@ -46,10 +48,12 @@ def main():
         "blocks": (LIST, (COMPOUND, blocks)),
         "entities": (LIST, (COMPOUND, [])),
     }
-    TARGET.parent.mkdir(parents=True, exist_ok=True)
     # No timestamp, so the file only changes when the arena does
-    TARGET.write_bytes(gzip.compress(struct.pack(">b", COMPOUND) + text("") + payload(COMPOUND, root), mtime=0))
-    print(TARGET.name, TARGET.stat().st_size, "bytes")
+    data = gzip.compress(struct.pack(">b", COMPOUND) + text("") + payload(COMPOUND, root), mtime=0)
+    for target in TARGETS:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+        print(target, len(data), "bytes")
 
 
 if __name__ == "__main__":

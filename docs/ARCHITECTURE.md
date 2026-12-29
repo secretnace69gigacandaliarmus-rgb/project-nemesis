@@ -1,224 +1,199 @@
 # Architecture
 
-This document describes the whole mod across all ten phases. What already exists is marked **done**, everything else is
-the plan the next phases follow. [CHECKLIST.md](CHECKLIST.md) tracks the progress.
+How Project Nemesis is built, and why. The short version for players is in the [README](../README.md).
 
-## Rules that every phase keeps
+## Rules
 
-1. **Body and brain are separate.** `NemesisEntity` can move, look, hit and wear things. It never decides. The brain
-   decides, but can only ask the body for actions the rules of the game allow.
-2. **He only knows what he perceived.** The brain never reads the world directly. It works on observations with a time,
-   a source (seen, heard, felt, remembered) and a confidence.
-3. **Unknown is not zero.** A value that could not be observed stays unknown, for players as well as for mobs of other mods.
-4. **Everything has a limit:** memory, search areas, path lengths, thinking time.
-5. **The server decides.** Clients only draw and send requests, and the server checks every request again.
-6. **No neural network.** Learning uses small, readable statistics. They need few fights, cost almost nothing and can be
-   shown and explained in game.
+1. **He is a player.** `NemesisPlayer` extends `ServerPlayer` and joins through the player list, only without a computer
+   behind it. Size, speed, health, hunger, reach, sounds, armor and damage are not copied, they are the real thing.
+2. **He can only press keys.** The brain decides, but its decisions go through `Legs` (movement keys, mouse) and `Hands`
+   (mouse buttons, hotbar). There is no way to move faster, hit farther or eat quicker than a player.
+3. **He knows where his prey is, and nothing else for free.** He always knows the position of the player he hunts. Everything
+   about how somebody fights he has to see for himself.
+4. **Unknown is not zero.** A number he could not observe stays unknown (`Traits.UNKNOWN`), and the network gets told so.
+5. **The world belongs to the server thread.** Learning runs in the background, on copies.
+6. **Everything has a limit**: memory, search time, loaded land, thinking time.
 
 ## Overview
 
 ```mermaid
 flowchart LR
-    World[Forge events and senses] --> Perception
-    subgraph Brain
-        Perception --> Analysis[Player, enemy and boss analysis]
-        Analysis --> Threat[Threat assessment]
-        Threat --> Strategy[Strategic planner]
-        Strategy --> Decision[State machine and utility scoring]
-        Decision --> Tactic
+    World[Minecraft world] -->|StateReader, Surveyor, MobLook| Brain
+    subgraph Brain[NemesisBrain, 20 times per second]
+        Perceive --> Judge --> Act
     end
-    Tactic --> Body[NemesisEntity]
-    Body --> Outcome[Outcome of the action]
-    Outcome --> Rewards --> Learning
-    Learning --> Memory[(Memory)]
-    Memory --> Analysis
-    Memory --> Decision
+    Act -->|fight| Combat[Combat: the network]
+    Act -->|no fight| Hunter[Hunter: path search, food, portals]
+    Combat --> Body[Legs and Hands]
+    Hunter --> Body
+    Body --> World
+    World -->|what happened| Knowledge[(Knowledge)]
+    Knowledge --> Dreamer[Dreamer: background thread]
+    Dreamer -->|better region| Combat
 ```
 
 ## Packages
 
-| Package | Content | Phase |
-|---|---|---|
-| `com.projectnemesis` | entry point | 1, done |
-| `registry` | entity, items, sounds, menu, creative tab | 1, done |
-| `entity`, `entity.ai` | body, attack timing, chase goal | 1, done |
-| `client`, `client.screen` | model, poses, glow, skins, editor | 1, done |
-| `customization` | name, skin, starter gear, tool | 1, done |
-| `networking` | editor messages | 1, done |
-| `events` | game start | 1, done |
-| `brain`, `brain.perception`, `brain.decision`, `brain.tactical`, `brain.strategic` | decision cycle | 2 |
-| `learning.adaptation` | player profiles | 3 |
-| `learning`, `learning.rewards` | rewards, tactic statistics | 4 |
-| `memory`, `memory.storage` | three memory layers, saving, migration | 5 |
-| `analysis`, `analysis.entities`, `analysis.bosses`, `compatibility` | unknown mobs and bosses | 6 |
-| `hunting` | search and pursuit | 7 |
-| `evolution`, `equipment` | progression, gear comparison, personality | 8 |
-| `commands`, `config` | `/nemesis`, settings, performance | 9 |
-
-`customization` is not in the original list. It was added on request in phase 1.
-
-## The body (done)
-
-What the brain will be able to use:
-
-| Method | Rule it enforces |
+| Package | Content |
 |---|---|
-| `tryMeleeAttack(target)` | weapon ready, target in reach, clear line of sight. Returns whether it hurt. |
-| `isWithinMeleeAttackRange(target)` | 2.2 blocks from his eyes to the hitbox. A player reaches 3. Works for huge bosses. |
-| `getAttackInterval()` | derived from the attack speed attribute, so every weapon has its own pace, also from other mods |
-| `getNavigation()`, `PURSUIT_SPEED` | 5.1 blocks per second. Walking players are caught, sprinting players (5.6) get away. |
-| `getBag()`, `setGear(slot, stack)` | carried and worn items, all dropped on death |
+| `body` | the player without a computer: connection, keys, hands, inventory, his own chunks |
+| `brain` | the decision cycle, fights, learning after a fight |
+| `brain.net` | the neural network: layers, gradients, storage |
+| `brain.fight` | what the network sees and can do, and a simulator with the combat rules of Minecraft |
+| `brain.dream` | learning: practice fights, copies of players, the learning rule |
+| `brain.memory` | what he knows about players and mobs, habits, experience, files |
+| `brain.plan` | how to start a fight, character |
+| `brain.sense` | reads the world for the brain |
+| `hunt` | path search, walking, digging, building, travelling between dimensions |
+| `rival` | who exists, dying and coming back, starter gear |
+| `customization`, `client`, `networking` | editor, skins, brain page |
+| `compat` | hints from other mods about their mobs |
+| `commands`, `config`, `registry`, `events` | what the names say |
 
-In phase 1 vanilla goals drive the body. `NemesisMeleeGoal` already follows rule 2: out of sight, he walks to the spot
-where he last saw the target and gives up if nobody is there. Phase 2 replaces the goals with one goal that carries out
-the plan of the brain.
+`brain.net`, `brain.fight` and `brain.dream` do not use a single Minecraft class. The same code runs in the game and in the
+training that produced his instinct.
 
-`LivingEntity` already has a `getBrain()` from Minecraft. The brain of this mod is reached through `nemesisBrain()`, so the
-two are never confused.
+## The network
 
-### Name, skin and starter gear (done)
+It is a real neural network, written for this mod in plain Java. No library, no internet, no graphics card.
 
 ```mermaid
-sequenceDiagram
-    participant P as Player (client)
-    participant S as Server
-    P->>S: right-click with the Nemesis Tool
-    S->>P: OpenEditorPacket (only in creative mode or as operator)
-    Note over P: preview on this client only
-    P->>S: SaveAppearancePacket
-    S->>S: check rights and distance, repair the values
-    S-->>P: name and skin reach everyone as entity data
-    P->>S: EditorActionPacket (gear, or use for new ones)
+flowchart LR
+    S[234 senses] --> A[1024 neurons] --> B[1024 neurons]
+    B --> P[256 neurons: region for one opponent] --> O[13 movements, 2 jump, 7 hands, 1 value]
+    B --> M[256 neurons: region for another one] --> O2[same outputs]
 ```
 
-- `Appearance` holds name, color and skin. Its constructor repairs any input, so no other class has to check it again.
-- `SkinSource` turns what was typed into a player name, link, embedded picture or file name.
-- `SkinLoader` downloads in the background on the client. It refuses addresses in the local network, because the skin was
-  chosen by someone else.
-- `StarterTemplate` is saved with the world and applied to every new Nemesis.
+- **Cortex** (`Cortex`): two layers with 1024 neurons each, shared by everything. It turns the situation into features.
+- **Regions** (`Region`): 256 neurons and the outputs. Every opponent gets a region of his own, so learning about one
+  player never damages what he knows about another player or a boss.
+- **Instinct** (`Instinct`): the cortex and three regions (players, mobs, average human) ship with the mod, 2,095,173 values
+  stored in 4 MB. Every mob adds 268,311 values, every player twice as many, because he also keeps a copy of that player.
+- **Senses** (`Senses`): both fighters with health, armor, weapon, speed and recharge, the opponent as he was a reaction time
+  ago, eight directions with walls, holes and water, the next projectile, other enemies, habits of the last seconds, and
+  what he did last.
+- **Decisions**: ten times per second he chooses a movement, whether to jump, and what the hands do (nothing, sword, axe,
+  shield, draw, shoot, heal). Impossible options are removed before he chooses. One decision takes about 0.3 ms.
 
-## Decision cycle (phase 2)
+### How his instinct was trained
 
-PERCEIVE → ANALYZE → EVALUATE → PLAN → ACT → OBSERVE RESULT → REWARD → LEARN → UPDATE MEMORY
+`tools/training` contains the program. It ran once for this version, outside of the game:
 
-| Rhythm | Default | Work |
-|---|---|---|
-| Reflex | every tick | carry out the current tactic, attack timing |
-| Tactical | every 5 ticks | snapshot, threat, choose or keep a tactic |
-| Strategic | every 40 ticks | goal: hunt, fight, recover, prepare |
+1. `Fight` simulates fights by the rules of 1.20.1: movement, recharge, critical hits, knockback, armor, shields and axes, bows,
+   hunger, water, lava, cliffs. The unit tests compare it with the numbers of the game.
+2. 640 fights run at the same time, against scripted humans of every skill (`Human`, `Style`), against older versions of himself,
+   and against up to six invented mobs or bosses (`Bestiary`).
+3. The learning rule is proximal policy optimization (`Policy.learn`, `Returns`): decisions that went better than expected
+   become more likely. Rewards are damage dealt, damage taken, winning and losing. Wavering costs a little, so he moves like
+   a person and does not twitch.
 
-Each Nemesis thinks at a different tick. Far from all players the intervals grow. Everything runs on the server thread:
-one tactical cycle works on numbers that were collected before and does not search the world.
+### How he learns in the game
 
-**State machine.** It fixes which tactics are possible at all.
+After every fight with a player, and after important fights with mobs, `Dreamer` practices on one background thread with the
+lowest priority:
 
-| State | Enter | Leave |
-|---|---|---|
-| Idle | no target, no trail | something was perceived |
-| Searching | trail without sight | target seen, trail cold |
-| Engaging | target seen | sight lost, risk too high, target dead |
-| Retreating | risk above his tolerance | recovered, cornered |
-| Recovering | safe and weakened | healthy again, attacked |
+1. **Watch.** During the fight he noted ten times per second what the player saw and did (`Records`, up to 4000 moments).
+2. **Copy.** `Mirror` trains a copy of the player with these moments, starting from the average human. One sixth of the time is kept
+   aside to check that the copy also predicts moments it has not seen.
+3. **Compare.** A copy made from a few fights plays worse than the player it was made from, and a boss does things nobody can
+   measure. Practicing against somebody weaker teaches the wrong things: in tests he got worse that way. So `Reality` compares how
+   much damage he takes for the damage he deals, in the real fights (`Danger`) and in his imagination. If the real opponent is more
+   dangerous, some of the practice fights are against a master (his own instinct with the equipment of the player), or the boss
+   gets stronger, until both match.
+4. **Practice.** `Dream` fights about 1500 times against this opponent, with the real equipment of both and his real reaction time,
+   and improves only the region for him. For mobs and bosses the opponent is built from what he measured: health, speed, damage,
+   reach, time between attacks, projectiles, area attacks. As long as he wins, a small pull back to what he did before
+   (`Policy.stay`) keeps him from changing things that already work. He takes the average of the last while with him, not the last
+   moment, because what he tries out goes up and down.
+5. **Check.** The new region is only used if it is not worse than the old one. An undecided fight against a boss counts as lost,
+   otherwise he learns to run away from it until the time is over.
 
-**Utility scoring.** Among the possible tactics the highest score wins:
+He keeps practicing while he is dead, and now and then while he hunts, until he expects to win more than 85 % of the fights.
 
-```
-score = fit to the situation + personality + learned value + curiosity - risk - predictability
-```
+What he has learned decides **how** he fights. **How well** his body obeys is experience (`Skill`): from level 1 to 20 his reaction
+time, his turning speed and the steadiness of his hand improve, and they end where a very good human ends.
 
-A chosen tactic keeps a small bonus, so he does not switch back and forth. Behavior trees are used inside tactics with
-several steps, such as a fake retreat.
+## Fair reach
 
-**Tactics** implement one interface: precondition, fit, start, tick, success, failure, cooldown, reward.
+A client shows other players about three ticks late. A hit at exactly 3 blocks would therefore look like 3.5 blocks to the
+player who gets hit. `Hands.mayHit` asks for all of this before every hit:
 
-## Learning (phases 3 and 4)
+- at most 3 blocks from his eyes to the hitbox, right now
+- at most 3 blocks from where the other player still **sees** him (`Watcher.seenDistance`)
+- the target is in his crosshair, and no block is in between
 
-**Player profile.** For every habit (shield, bow, jump attacks, retreats, healing and so on) he counts how often it was
-possible and how often it happened. Older observations slowly fade, because players change. The counts give a rate and a
-confidence:
+Knockback, pauses between hits, sprinting and hunger follow the normal rules, because he is a normal player.
 
-| Level | Meaning |
+## Hunting
+
+- `Rival.prey` always returns a living player: the one he was set on, otherwise the nearest. Distance does not matter.
+- `OwnChunks` keeps the land around him loaded with its own tickets (3 chunks in every direction by default), because the
+  distance a player loads would be far more than he needs.
+- `PathFinder` is an A* search. All costs are ticks, so it compares a detour with digging, bridging or building a pillar. It works
+  in slices of 1.3 ms per tick while he is already walking.
+- `Patience` notices when he does not get any closer. Then he searches longer, then he also digs far away from his prey, and at last
+  he gives up on this place and tries another one.
+- `Navigator` walks the path: sprinting, jumping, leaping over gaps, climbing, doors, digging with the right tool. In deep water he
+  swims with the sprint key like a player and comes up to breathe.
+- `Traveler` follows into other dimensions. He uses the portal the player used, looks for one nearby, and if there is none for
+  45 seconds he finds his own way.
+- `Strategist` chooses how to begin: charge, ambush, snipe or stalk. It remembers how each of them went against this player.
+- The network fights when nothing is in the way. If there is a wall, a hole or lava in between, the path search takes over.
+
+## Memory
+
+Every Nemesis has a folder `projectnemesis/<id>` in the world:
+
+| File | Content |
 |---|---|
-| Unknown | fewer than 5 observations |
-| Weak assumption | the rate could still be chance |
-| Likely | clearly more often than usual |
-| Confirmed | at least 20 observations and a narrow margin |
+| `knowledge.dat` | profiles of players and mobs, habits with confidence, experience, diary |
+| `regions/*.bin` | what he has learned about each opponent |
+| `mirrors/*.bin` | copies of players |
+| `moments/*.bin` | what the copies are made from |
 
-Predictions are recorded and compared with what really happened. Wrong ones lower the confidence.
+Files carry a version and a checksum and are replaced in one step, so a crash cannot leave half a file. A damaged file is renamed,
+reported in the log and replaced by his instinct. A damaged entry in a list is skipped, the others stay. The limits are in the
+settings (32 players, 48 kinds of mobs).
 
-**Tactic values.** A contextual bandit stores one average reward per tactic and situation. A situation is a coarse mix of
-distance, own health, number of enemies and the style of the opponent, about 90 in total. With few attempts in a
-situation, the value leans on the average of the tactic over all situations:
+Who exists, who is dead and who hunts whom is in `data/projectnemesis_rivals.dat`. The template for new ones is in
+`data/projectnemesis_starter.dat`.
 
+## Mobs of other mods
+
+He needs no list. `MobLook` takes what every living being has (health, armor, size, attack damage if there is one), decides by
+several signs whether it is a boss, and leaves the rest unknown. `MobProfile` fills in what he measures while fighting: damage
+before armor, reach, rhythm, speed, projectiles, area attacks. Other mods can add what they know:
+
+```java
+MobHints.register(new ResourceLocation("mymod", "ogre"), (ogre, traits) -> traits.areaRadius = 5);
 ```
-value = (attempts * average here + 4 * average everywhere) / (attempts + 4)
-curiosity = c * sqrt(ln(all attempts) / (attempts + 1))
-```
 
-The curiosity term makes him test tactics he hardly knows. How strong it is depends on his personality. Rewards of a
-tactic are collected while it runs and counted once at the end, limited to a fixed range, so one lucky hit cannot spoil
-everything. All weights come from the config.
+## Threads
 
-## Memory (phase 5)
+| Thread | Work |
+|---|---|
+| Server | everything that touches the world, including the network's decisions |
+| `Nemesis dreams` | one thread per server, however many Nemesis there are: copying and practicing on copies of the data |
+| IO pool of Minecraft | writing files |
 
-| Layer | Content | Place | Lifetime |
-|---|---|---|---|
-| Short | current fight, last attacks | RAM | minutes |
-| Medium | current hunt, last encounters | entity data | days |
-| Long | player profiles, tactic values, boss profiles | world data, one record per Nemesis | unlimited, but bounded in size |
+The dream thread uses 80 % of one processor core by default and slows down to a quarter of that when a tick of the server takes
+longer than 40 ms.
 
-- A Nemesis has an ID of his own that is independent of the entity. His record survives his death.
-- Profiles are stored per player UUID and never mixed.
-- Entries carry time, importance and confidence. When the space is used up, the least valuable entry goes.
-- Every record has a `DataVersion`. Older versions are migrated step by step. Each entry is read on its own, so a damaged
-  one is skipped and logged.
+## Editor and network
 
-Phase 1 already saves this way: one compound per entity, a version number, damaged entries become defaults (tested).
-
-## Unknown mobs and bosses (phase 6)
-
-`EntityAnalysisSystem` builds a profile per entity type from public attributes, equipment, effects and above all from what
-happens: damage, distance and time of every hit, movement, immunity, summons. Every value is optional. A missing attribute
-means unknown, never zero, and is replaced by observation. Bosses are recognized by several signals together (health,
-damage, size, boss bar, area damage, summons), not by name. Attack cycles come from the intervals between observed attacks.
-`ModCompatibilityRegistry` lets other mods add details, but nothing depends on it.
-
-## Hunting (phase 7)
-
-He keeps an assumed position with an uncertainty that grows over time. He searches the most likely places first, along the
-last known direction and known escape routes. New clues shrink the uncertainty.
-
-An entity in an unloaded chunk does not tick, and forcing chunks to stay loaded is out of the question. The working
-alternative: his record continues the hunt as numbers, at walking speed along the assumed route. When this route reaches an
-area that is loaded anyway, he returns to the world there, out of sight. Dimension changes use portals and can be switched off.
-
-This is also where he appears in survival worlds by himself for the first time.
-
-## Evolution, gear and personality (phase 8)
-
-Experience buys small steps on four paths (attack, defense, tactics, gear) with a fixed end each. The recovery after a swing,
-for example, can improve from 1.6 to 1.1 times that of a player, never below 1. Gear comes from the ground, from defeated
-enemies and from crafting with materials he collected. `EquipmentEvaluator` compares by effect. Personality shifts the
-weights of the utility scoring and nothing else, so every archetype uses the same code.
-
-## Several Nemesis and several players (phases 7 to 9)
-
-Every Nemesis has his own brain and memory. In sight of each other they share facts such as positions or a confirmed
-weakness, not decisions. Phase 9 adds `/nemesis`, all settings, a limit for active ones and a measured time budget.
+Clients only draw and ask. `SaveRivalPacket` and `EditorActionPacket` are checked on the server every time (`GearMenu.mayEdit`:
+creative mode or operator). His skin is put where the client keeps the skins of all players (`RivalSkins`), so he looks right
+everywhere, also in the player list. Links to private networks are refused.
 
 ## Tests
 
-| Level | Where | Proves |
+| Level | Command | What |
 |---|---|---|
-| Unit | `src/test` | calculations and parsing, without Minecraft |
-| World | `src/gametest` | behavior on a running server, `./gradlew runGameTestServer` |
-| Finished jar | `tools/server-test.sh` | a real Forge server starts, saves and restarts with it |
-| Real client | `PhotoClient` | editor and look, with screenshots, `./gradlew runPhotoClient` |
+| Unit tests | `./gradlew test` | network, simulator against the real numbers, learning rule, memory, damaged files |
+| World tests | `./gradlew runGameTestServer` | body, hunting, building, fights, dying, saving on a running server |
+| Proof | `./gradlew runGameTestServer -Pproof` | the same opponent before and after practicing |
+| Hunts | `./gradlew runGameTestServer -Pwild=12` | players hidden in a normal world: on the surface, in closed rooms under the ground and the sea, on towers |
+| Server | `tools/server-test.sh <jar>` | the finished jar on a real Forge server, with a restart |
+| Client | `./gradlew runPhotoClient` | plays against him, measures his reach on the screen, clicks through the editor |
 
-GitHub runs all four for every push and puts the jar and the screenshots on the branch `test-results`.
-
-## Limits worth knowing
-
-- He finds paths with Minecraft's navigation. He does not climb ladders, build or dig yet.
-- Forge fires no event for "a player dodged". Such habits have to be concluded from movement and are less certain.
-- A client can only be trusted as far as the server sees it. Reaction times therefore include the player's connection.
+GitHub runs all of them for every push. Screenshots and the jar end up on the branch `test-results`.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests the finished jar the way a server owner uses it: installs a real Forge server, puts the jar into its mods
-# folder, creates a Nemesis, restarts the server and checks that he is still the same.
+# folder, calls Nemesis, lets him fight, restarts the server and checks that he is back and remembers it.
 #
 # Usage: tools/server-test.sh build/libs/projectnemesis-....jar
 # Needs Java 17 and an internet connection. Starting the server means accepting https://aka.ms/MinecraftEULA
@@ -29,7 +29,15 @@ view-distance=4
 simulation-distance=4
 PROPERTIES
 
+# Nobody plays on this server, so he has to be allowed to stay alone
+mkdir -p config
+cat > config/projectnemesis-common.toml <<'CONFIG'
+[world]
+	playsAlone = true
+CONFIG
+
 # run <log file> <command>...   starts the server, types the commands into its console and stops it
+# The command "wait 10" types nothing for ten seconds.
 run() {
     local log=$1
     shift
@@ -50,8 +58,12 @@ run() {
     sleep 3
     local command
     for command in "$@"; do
-        echo "$command" >&3
-        sleep 1
+        if [[ $command == wait\ * ]]; then
+            sleep "${command#wait }"
+        else
+            echo "$command" >&3
+            sleep 1
+        fi
     done
     echo "stop" >&3
     exec 3>&-
@@ -69,31 +81,51 @@ expect() {
     fi
 }
 
-NEMESIS='@e[type=projectnemesis:nemesis,limit=1]'
-
 echo "First start"
 run first.log \
-    "forceload add 0 0" \
-    "summon projectnemesis:nemesis 0.5 -60 0.5 {NoAI:1b,Health:31f,CustomName:'{\"text\":\"Varok\"}',Nemesis:{Skin:\"Notch\",SkinArms:2b,Bag:[{Slot:4b,id:\"minecraft:golden_apple\",Count:3b}]}}" \
-    "item replace entity $NEMESIS weapon.mainhand with minecraft:diamond_sword" \
-    "attribute $NEMESIS minecraft:generic.attack_speed get" \
-    "data get entity $NEMESIS Nemesis" \
+    "gamerule doMobSpawning false" \
+    "time set day" \
+    "nemesis summon" \
+    "wait 2" \
+    "list" \
+    "nemesis status" \
+    "nemesis brain" \
+    "give Nemesis minecraft:diamond 5" \
+    "execute at Nemesis run summon minecraft:husk ~6 ~ ~" \
+    "nemesis hunt @e[type=minecraft:husk,limit=1]" \
+    "wait 25" \
+    "nemesis memory" \
+    "nemesis evolution" \
+    "nemesis tactics" \
+    "nemesis reload" \
     "save-all flush"
-expect first.log "Summoned new Varok" "A Nemesis can be summoned"
-expect first.log "is 1.5999" "A sword slows his attack speed from 4.0 to 1.6"
-expect first.log 'Skin: "Notch"' "His data is readable"
+expect first.log "Nemesis has joined." "The command calls him"
+expect first.log "There are 1 of a max of 20 players online: Nemesis" "The server counts him as a player"
+expect first.log "Nemesis: waiting" "The status is readable"
+expect first.log "a network of 2095173 values" "The finished jar contains his trained brain"
+expect first.log "Nemesis now hunts Husk." "He can be set on a mob"
+expect first.log "Husk: fights 1, won 1, lost 0." "He has beaten it and remembers"
+expect first.log "Everything he has learned is saved" "His memory can be saved"
 
 echo "Restart"
 run second.log \
-    "data get entity $NEMESIS Nemesis" \
-    "data get entity $NEMESIS HandItems" \
-    "data get entity $NEMESIS Health" \
-    "kill $NEMESIS"
-expect second.log 'Skin: "Notch"' "Skin survives the restart"
-expect second.log 'minecraft:golden_apple' "Bag survives the restart"
-expect second.log 'minecraft:diamond_sword' "Weapon survives the restart"
-expect second.log '31.0f' "Health survives the restart"
-expect second.log 'Killed Varok' "Name survives the restart"
+    "nemesis status" \
+    "nemesis memory" \
+    "clear Nemesis minecraft:diamond 0" \
+    "nemesis dismiss" \
+    "list" \
+    "nemesis summon" \
+    "wait 1" \
+    "nemesis memory" \
+    "nemesis forget" \
+    "nemesis status"
+expect second.log "Nemesis: waiting" "He is back after the restart"
+expect second.log "Husk: fights 1, won 1, lost 0." "His memory survives the restart"
+expect second.log "Found 5 matching item(s) on player Nemesis" "His inventory survives the restart"
+expect second.log "Nemesis has left. He keeps his memory." "He can be sent away"
+expect second.log "There are 0 of a max of 20 players online" "Then he is gone"
+expect second.log "Nemesis and everything he has learned are gone." "He can be erased"
+expect second.log "There is no Nemesis." "Then nobody is left"
 
 for log in first.log second.log; do
     if grep -n -E '(/ERROR\]|/FATAL\]|Exception)' "$log"; then
@@ -103,4 +135,7 @@ for log in first.log second.log; do
         echo "OK      No errors in $log"
     fi
 done
+if [ $FAILED -ne 0 ]; then
+    grep -E "Nemesis|nemesis" first.log second.log | tail -n 60
+fi
 exit $FAILED

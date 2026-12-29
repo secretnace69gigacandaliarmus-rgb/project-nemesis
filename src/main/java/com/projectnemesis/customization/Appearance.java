@@ -16,7 +16,7 @@ import java.util.Locale;
  * @param name        empty for the default name
  * @param color       color of the name as {@code #RRGGBB}
  * @param nameVisible whether the name floats above his head
- * @param skin        see {@link SkinSource}, empty for his own look
+ * @param skin        see {@link SkinSource}, empty for his own skin
  */
 public record Appearance(String name, String color, boolean nameVisible, String skin, Arms arms) {
     /** Skins come with wide (Steve) or slim (Alex) arms. */
@@ -30,7 +30,7 @@ public record Appearance(String name, String color, boolean nameVisible, String 
 
     public static final int MAX_NAME_LENGTH = 48;
     public static final String DEFAULT_COLOR = "#FFFFFF";
-    public static final Appearance DEFAULT = new Appearance("", DEFAULT_COLOR, false, "", Arms.AUTO);
+    public static final Appearance DEFAULT = new Appearance("", DEFAULT_COLOR, true, "", Arms.AUTO);
 
     public Appearance {
         name = SharedConstants.filterText(name).strip();
@@ -85,7 +85,7 @@ public record Appearance(String name, String color, boolean nameVisible, String 
     }
 
     public static Appearance load(CompoundTag tag) {
-        return new Appearance(tag.getString("Name"), tag.getString("Color"), tag.getBoolean("NameVisible"),
+        return new Appearance(tag.getString("Name"), tag.getString("Color"), !tag.contains("NameVisible") || tag.getBoolean("NameVisible"),
                 tag.getString("Skin"), Arms.byId(tag.getByte("Arms")));
     }
 }

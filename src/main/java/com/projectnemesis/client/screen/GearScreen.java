@@ -7,7 +7,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
 
-/** The gear of a Nemesis. Drawn in the colors of a vanilla container, without a texture of its own. */
+/** The inventory of a Nemesis. Drawn in the colors of a vanilla container, without a texture of its own. */
 public class GearScreen extends AbstractContainerScreen<GearMenu> {
     private static final int BACKGROUND = 0xFFC6C6C6;
     private static final int LIGHT = 0xFFFFFFFF;
@@ -36,7 +36,7 @@ public class GearScreen extends AbstractContainerScreen<GearMenu> {
     @Override
     protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
         super.renderLabels(graphics, mouseX, mouseY);
-        graphics.drawString(this.font, HINT, GearMenu.GRID_X, GearMenu.TOP_Y + 3 * 18 + 5, LABEL, false);
+        graphics.drawString(this.font, HINT, GearMenu.GRID_X, GearMenu.BELT_Y + 23, LABEL, false);
     }
 
     @Override

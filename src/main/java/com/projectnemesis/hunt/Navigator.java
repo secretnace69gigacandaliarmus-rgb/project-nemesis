@@ -1,0 +1,743 @@
+package com.projectnemesis.hunt;
+
+import com.projectnemesis.ProjectNemesis;
+import com.projectnemesis.body.Hands;
+import com.projectnemesis.body.Legs;
+import com.projectnemesis.body.NemesisPlayer;
+import com.projectnemesis.config.NemesisConfig;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.util.Mth;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.phys.Vec3;
+
+import javax.annotation.Nullable;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Brings him to a place. It searches the way piece by piece while he is already walking, and presses the keys that lead
+ * along it: sprinting, jumping, digging, building bridges, opening doors.
+ */
+public final class Navigator {
+    private static final long SLICE_NANOS = 1_300_000L;
+    private static final int FIRST_LIMIT = 700;
+    /** For every level of {@link Patience}. */
+    private static final int[] LIMITS = {2600, 9000, 9000, 24_000};
+    private static final int STUCK_TICKS = 50;
+    private static final int SHORT_OF_AIR = 120;
+    private static final int ENOUGH_AIR = 295;
+    /** Before it gets that far he comes up while swimming. */
+    private static final int OUT_OF_BREATH = 150;
+    private static final Direction[] UP_FIRST = {Direction.UP, Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST, Direction.DOWN};
+
+    private final NemesisPlayer player;
+    private final Legs legs;
+    private final Hands hands;
+
+    @Nullable
+    private Path path;
+    private int index;
+    @Nullable
+    private PathFinder search;
+    private int searchJoins;
+    @Nullable
+    private BlockPos searchGoal;
+    private int plannedAt = -100;
+    private int sinceProgress;
+    private int failures;
+    private final Patience patience = new Patience();
+    private int doorPause;
+    private boolean working;
+    private boolean gasping;
+    private int waited;
+    /** The way to the surface while he is short of air. */
+    @Nullable
+    private List<BlockPos> toAir;
+    private int rescue;
+
+    public Navigator(NemesisPlayer player) {
+        this.player = player;
+        this.legs = player.legs();
+        this.hands = player.hands();
+    }
+
+    /** Forgets the current way, for example because a fight begins. */
+    public void stop() {
+        this.path = null;
+        this.search = null;
+        this.sinceProgress = 0;
+        this.working = false;
+        this.hands.stopDigging();
+    }
+
+    /** How often in a row he found no way or got stuck. */
+    public int failures() {
+        return this.failures;
+    }
+
+    /** Digging or building right now, so an interruption would waste time. */
+    public boolean isWorking() {
+        return this.working;
+    }
+
+    /**
+     * Moves one tick towards a goal that may move itself.
+     *
+     * @param sneak walk quietly
+     * @return false if he has no way at the moment
+     */
+    public boolean goTo(BlockPos goal, double radius, boolean hurry, boolean sneak) {
+        if (this.catchBreath()) {
+            return true;
+        }
+        this.patience.watch(this.player.blockPosition(), goal, 1);
+        this.plan(goal, radius);
+        if (this.doorPause > 0) {
+            this.doorPause--;
+        }
+        if (this.path == null) {
+            this.waited++;
+            this.legs.stand();
+            if (this.player.isInWater()) {
+                this.legs.press(0, 0, true, false, false);
+            }
+            return false;
+        }
+        this.follow(hurry, sneak);
+        return this.path != null;
+    }
+
+    /** Ticks he has spent without a way, for tests. */
+    public int waited() {
+        return this.waited;
+    }
+
+    // ------------------------------------------------------------------ Breathing
+
+    /** When his air runs out he forgets everything else and swims to the nearest place where he can breathe. */
+    private boolean catchBreath() {
+        boolean under = this.player.isUnderWater();
+        int air = this.player.getAirSupply();
+        if (this.toAir == null) {
+            if (!under || air > SHORT_OF_AIR || this.player.hasEffect(MobEffects.WATER_BREATHING) || this.nearlyThere(air)) {
+                return false;
+            }
+            this.stop();
+            this.toAir = this.searchAir();
+            this.rescue = 0;
+            if (NemesisConfig.DEBUG.get()) {
+                ProjectNemesis.LOGGER.info("{} at {}: short of air, {} steps to the surface", this.player.getGameProfile().getName(), this.player.position(), this.toAir.size());
+            }
+        } else if (!under && air > ENOUGH_AIR || !this.player.isInWater() && !under) {
+            this.toAir = null;
+            this.plannedAt = -100;
+            return false;
+        } else if (under && this.player.tickCount % 30 == 0) {
+            this.toAir = this.searchAir();
+        }
+        if (this.rescue % 100 == 99 && NemesisConfig.DEBUG.get()) {
+            ProjectNemesis.LOGGER.info("{} at {}: still without air, {} left, {} steps. {}", this.player.getGameProfile().getName(), this.player.position(), air, this.toAir.size(),
+                    this.describe(this.toAir.isEmpty() ? this.player.blockPosition().above() : this.toAir.get(0)));
+        }
+        // If the way he has found does not help, straight up is always worth a try
+        boolean lost = ++this.rescue > 90 && this.rescue / 60 % 2 == 0;
+        if (!under || this.toAir.isEmpty() || lost) {
+            this.legs.press(lost ? this.player.getRandom().nextInt(3) - 1 : 0, lost ? this.player.getRandom().nextInt(3) - 1 : 0, true, false, false);
+            return true;
+        }
+        while (this.toAir.size() > 1 && Vec3.atBottomCenterOf(this.toAir.get(0)).distanceToSqr(this.player.position()) < 0.7) {
+            this.toAir.remove(0);
+        }
+        this.swim(this.toAir.get(0), true);
+        return true;
+    }
+
+    /** Only the last wall is left. Turning back now would mean to start all over again. */
+    private boolean nearlyThere(int air) {
+        return this.path != null && this.path.complete() && this.path.size() - this.index <= 3 && air > -10 && this.player.getHealth() > 12.0F;
+    }
+
+    /** The shortest way through water to a place where his head is in the air. Empty if there is none nearby. */
+    private List<BlockPos> searchAir() {
+        Terrain terrain = new Terrain(this.player);
+        Map<BlockPos, BlockPos> from = new HashMap<>();
+        ArrayDeque<BlockPos> open = new ArrayDeque<>();
+        BlockPos start = this.player.blockPosition();
+        from.put(start, start);
+        open.add(start);
+        while (!open.isEmpty() && from.size() < 2500) {
+            BlockPos at = open.poll();
+            if ((terrain.at(at.getX(), at.getY() + 1, at.getZ()) & Terrain.WATER) == 0) {
+                List<BlockPos> way = new ArrayList<>();
+                for (BlockPos step = at; !step.equals(start); step = from.get(step)) {
+                    way.add(0, step);
+                }
+                return way;
+            }
+            for (Direction side : UP_FIRST) {
+                BlockPos next = at.relative(side);
+                if (!from.containsKey(next) && terrain.free(next.getX(), next.getY(), next.getZ()) && terrain.free(next.getX(), next.getY() + 1, next.getZ())) {
+                    from.put(next, at);
+                    open.add(next);
+                }
+            }
+        }
+        return new ArrayList<>();
+    }
+
+    // ------------------------------------------------------------------ Planning
+
+    private void plan(BlockPos goal, double radius) {
+        if (this.search != null) {
+            if (this.search.search(SLICE_NANOS)) {
+                this.take(this.search.result());
+                this.search = null;
+            }
+            return;
+        }
+        int age = this.player.tickCount - this.plannedAt;
+        boolean needed;
+        if (this.path == null) {
+            needed = age > Math.min(60, 4 * this.failures);
+        } else {
+            double moved = Math.sqrt(this.path.goal().distSqr(goal));
+            double away = Math.sqrt(this.player.blockPosition().distSqr(goal));
+            // When it gets difficult he follows a way to its end, instead of changing his mind halfway
+            boolean ending = !this.path.complete() && this.path.size() - this.index < (this.patience.level() == 0 ? 14 : 3);
+            needed = age > 10 && (ending || moved > Math.max(1.5, away * 0.15)) && !this.working;
+        }
+        if (!needed || !this.player.onGround() && !this.player.isInWater() && !this.player.onClimbable()) {
+            return;
+        }
+        Terrain terrain = new Terrain(this.player);
+        BlockPos start = this.standing(terrain);
+        this.searchJoins = -1;
+        if (this.path != null) {
+            // Start a few steps ahead, he will be there when the search is done
+            int join = Math.min(this.path.size() - 1, this.index + 3);
+            if (join > this.index) {
+                this.searchJoins = join;
+                start = this.path.get(join).pos();
+            }
+        }
+        this.plannedAt = this.player.tickCount;
+        this.searchGoal = goal.immutable();
+        int level = this.patience.level();
+        int limit = level == 0 && this.path == null ? FIRST_LIMIT : LIMITS[level];
+        this.search = new PathFinder(terrain, start, goal, radius, this.hands.backpack().blockCount(), limit, this.player.getAirSupply(), this.patience);
+        if (this.path == null && this.search.search(SLICE_NANOS * 3)) {
+            this.take(this.search.result());
+            this.search = null;
+        }
+    }
+
+    private BlockPos standing(Terrain terrain) {
+        BlockPos feet = this.player.blockPosition();
+        if (!terrain.stands(feet.getX(), feet.getY(), feet.getZ()) && this.player.onGround()) {
+            BlockPos on = this.player.getOnPos().above();
+            if (terrain.stands(on.getX(), on.getY(), on.getZ())) {
+                return on;
+            }
+        }
+        return feet;
+    }
+
+    private void take(@Nullable Path found) {
+        if (found == null) {
+            if (this.path == null || this.path.size() - this.index <= 1) {
+                this.failures++;
+                this.path = null;
+                if (this.searchGoal != null) {
+                    this.patience.raise(this.player.blockPosition(), this.searchGoal);
+                }
+                if (NemesisConfig.DEBUG.get()) {
+                    ProjectNemesis.LOGGER.info("{} at {}: no way, {} times in a row", this.player.getGameProfile().getName(), this.player.blockPosition().toShortString(), this.failures);
+                }
+            }
+            return;
+        }
+        if (this.path != null && this.searchJoins >= this.index && this.searchJoins < this.path.size()
+                && this.path.get(this.searchJoins).pos().equals(found.get(0).pos())) {
+            List<Path.Step> joined = new ArrayList<>(this.path.steps().subList(this.index, this.searchJoins + 1));
+            joined.addAll(found.steps().subList(1, found.size()));
+            this.path = new Path(joined, found.complete(), found.goal());
+            this.index = 0;
+        } else {
+            this.path = found;
+            this.index = this.nearest(found);
+        }
+        if (found.complete()) {
+            this.failures = 0;
+        }
+        if (NemesisConfig.DEBUG.get()) {
+            ProjectNemesis.LOGGER.info("{} at {}: way to {}, {}, {} steps: {}", this.player.getGameProfile().getName(), this.player.blockPosition().toShortString(),
+                    found.goal().toShortString(), found.complete() ? "complete" : "part of it", found.size(), found.describe());
+        }
+        this.sinceProgress = 0;
+    }
+
+    /** The blocks around him and where he wants to go, for the log. */
+    private String describe(BlockPos next) {
+        StringBuilder text = new StringBuilder();
+        for (BlockPos column : new BlockPos[]{this.player.blockPosition(), next}) {
+            text.append(column.toShortString()).append(':');
+            for (int y = 2; y >= -1; y--) {
+                BlockState state = this.player.level().getBlockState(column.above(y));
+                text.append(' ').append(state.getBlock().getDescriptionId().replace("block.minecraft.", ""));
+                if (!state.getFluidState().isEmpty()) {
+                    text.append('~').append(state.getFluidState().getAmount());
+                }
+            }
+            text.append("; ");
+        }
+        return text.toString();
+    }
+
+    /** He may have walked on while the search was running. */
+    private int nearest(Path found) {
+        int best = 0;
+        double bestDistance = Double.MAX_VALUE;
+        for (int i = 0; i < Math.min(8, found.size()); i++) {
+            double distance = Vec3.atBottomCenterOf(found.get(i).pos()).distanceToSqr(this.player.position());
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                best = i;
+            }
+        }
+        return best;
+    }
+
+    // ------------------------------------------------------------------ Walking
+
+    private boolean reached(Path.Step step, double tolerance) {
+        boolean built = step.kind() == Path.Kind.PILLAR || step.kind() == Path.Kind.BRIDGE || step.kind() == Path.Kind.RAFT;
+        if (built && this.floorMissing(step.pos().below())) {
+            // Jumping through this place is not the same as standing there
+            return false;
+        }
+        Vec3 center = Vec3.atBottomCenterOf(step.pos());
+        double dx = this.player.getX() - center.x;
+        double dz = this.player.getZ() - center.z;
+        double dy = this.player.getY() - step.pos().getY();
+        return dx * dx + dz * dz < tolerance * tolerance && dy > -0.6 && dy < (this.player.isInWater() ? 1.3 : 0.75);
+    }
+
+    private void follow(boolean hurry, boolean sneak) {
+        Path way = this.path;
+        // Skip everything he has already reached, also if he took a shortcut
+        for (int i = Math.min(way.size() - 1, this.index + 4); i >= this.index; i--) {
+            if (this.reached(way.get(i), i == way.size() - 1 ? 0.35 : 0.55)) {
+                this.index = i + 1;
+                this.sinceProgress = 0;
+                this.working = false;
+                break;
+            }
+        }
+        if (this.index >= way.size()) {
+            boolean complete = way.complete();
+            this.path = null;
+            if (!complete) {
+                // He is as close as this way leads, so he looks for the next one at once
+                this.plannedAt = -100;
+            }
+            this.legs.stand();
+            return;
+        }
+        if (++this.sinceProgress > STUCK_TICKS && !this.working || this.sinceProgress > 600) {
+            this.failures++;
+            if (NemesisConfig.DEBUG.get()) {
+                ProjectNemesis.LOGGER.info("{} at {}: stuck on the way to {}. {}", this.player.getGameProfile().getName(), this.player.position(), way.get(this.index),
+                        this.describe(way.get(this.index).pos()));
+            }
+            this.stop();
+            // A small jump helps when he hangs at an edge
+            this.legs.press(this.player.getRandom().nextBoolean() ? 1 : -1, this.player.getRandom().nextInt(3) - 1, true, false, false);
+            return;
+        }
+        this.carryOut(way.get(this.index), hurry, sneak);
+    }
+
+    private void carryOut(Path.Step step, boolean hurry, boolean sneak) {
+        BlockPos pos = step.pos();
+        BlockPos feet = this.player.blockPosition();
+        BlockPos before = this.index > 0 ? this.path.get(this.index - 1).pos() : feet;
+        if (this.openDoor(pos) || this.makeRoom(step, before)) {
+            return;
+        }
+        this.working = false;
+        switch (step.kind()) {
+            case BRIDGE -> {
+                if (this.floorMissing(pos.below())) {
+                    this.bridge(before, pos);
+                    return;
+                }
+            }
+            case PILLAR -> {
+                this.pillar(before);
+                return;
+            }
+            case RAFT -> {
+                if (this.floorMissing(pos.below())) {
+                    this.raft(before, pos.below());
+                    return;
+                }
+            }
+            case DIG_DOWN -> {
+                Vec3 middle = Vec3.atBottomCenterOf(pos);
+                this.legs.walk(this.yawTo(middle), false, false, false);
+                if (this.flatDistance(middle) < 0.2) {
+                    this.legs.stand();
+                }
+                return;
+            }
+            case CLIMB -> {
+                this.climb(pos);
+                return;
+            }
+            case SWIM -> {
+                this.swim(pos, hurry);
+                return;
+            }
+            default -> {
+            }
+        }
+        this.walk(step, pos, before, hurry, sneak);
+    }
+
+    private double flatDistance(Vec3 point) {
+        double dx = point.x - this.player.getX();
+        double dz = point.z - this.player.getZ();
+        return Math.sqrt(dx * dx + dz * dz);
+    }
+
+    private float yawTo(Vec3 point) {
+        return (float) (Mth.atan2(point.z - this.player.getZ(), point.x - this.player.getX()) * Mth.RAD_TO_DEG) - 90.0F;
+    }
+
+    private void walk(Path.Step step, BlockPos pos, BlockPos before, boolean hurry, boolean sneak) {
+        Vec3 target = Vec3.atBottomCenterOf(pos);
+        int straight = this.straightAhead();
+        if (straight > 0 && step.kind() == Path.Kind.WALK) {
+            target = Vec3.atBottomCenterOf(this.path.get(this.index + Math.min(straight, 3)).pos());
+        }
+        boolean careful = this.sinceProgress > 12 && step.kind() != Path.Kind.LEAP;
+        if (careful) {
+            // He hangs at a corner. Now he looks exactly where he wants to go, instead of a few steps ahead.
+            target = Vec3.atBottomCenterOf(pos);
+        }
+        Path.Step ahead = this.path.get(Math.min(this.path.size() - 1, this.index + (careful ? 0 : 3)));
+        this.legs.look(Vec3.atBottomCenterOf(ahead.pos()).add(0.0, 1.5, 0.0), 22.0F);
+        float direction = this.yawTo(target);
+        double distance = this.flatDistance(target);
+        boolean jump = false;
+        boolean sprint = hurry;
+        switch (step.kind()) {
+            case UP -> jump = this.player.onGround() && this.flatDistance(Vec3.atBottomCenterOf(pos)) < 1.35 && this.player.getY() < pos.getY() - 0.1;
+            case LEAP -> {
+                Vec3 edge = Vec3.atBottomCenterOf(before);
+                double gone = Math.max(Math.abs(this.player.getX() - edge.x), Math.abs(this.player.getZ() - edge.z));
+                jump = this.player.onGround() && gone > 0.35;
+                sprint = true;
+                sneak = false;
+            }
+            case DOWN -> sprint = hurry && pos.getY() >= before.getY() - 1;
+            // On open ground sprinting with jumps is the fastest way to travel. A jump carries him up to five blocks.
+            default -> jump = hurry && straight >= 6 && this.player.isSprinting() && this.player.onGround() && this.roomToJump(straight);
+        }
+        if (this.player.horizontalCollision && this.player.onGround() && distance > 0.3) {
+            jump = true;
+        }
+        if (this.player.isInWater()) {
+            jump = true;
+        }
+        this.legs.walk(direction, jump, sprint, sneak);
+    }
+
+    /** How many further steps lead in the same direction on the same level. */
+    private int straightAhead() {
+        int size = this.path.size();
+        if (this.index + 1 >= size) {
+            return 0;
+        }
+        BlockPos first = this.path.get(this.index).pos();
+        BlockPos second = this.path.get(this.index + 1).pos();
+        int dx = second.getX() - first.getX();
+        int dz = second.getZ() - first.getZ();
+        int count = 0;
+        for (int i = this.index + 1; i < size && count < 7; i++) {
+            Path.Step step = this.path.get(i);
+            BlockPos last = this.path.get(i - 1).pos();
+            if (step.kind() != Path.Kind.WALK || step.pos().getX() - last.getX() != dx || step.pos().getZ() - last.getZ() != dz
+                    || step.pos().getY() != last.getY()) {
+                break;
+            }
+            count++;
+        }
+        return count;
+    }
+
+    private boolean roomToJump(int steps) {
+        Level level = this.player.level();
+        for (int i = 0; i <= Math.min(steps, 5); i++) {
+            BlockPos above = this.path.get(this.index + i).pos().above(2);
+            if (!level.getBlockState(above).getCollisionShape(level, above).isEmpty()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void climb(BlockPos pos) {
+        Vec3 middle = Vec3.atBottomCenterOf(pos);
+        this.legs.look(middle.add(0.0, 2.0, 0.0), 20.0F);
+        boolean up = pos.getY() > this.player.getY() + 0.1;
+        boolean centered = this.flatDistance(middle) < 0.25;
+        if (centered) {
+            this.legs.press(0, 0, up, false, false);
+        } else {
+            this.legs.walk(this.yawTo(middle), up, false, false);
+        }
+    }
+
+    private void swim(BlockPos pos, boolean hurry) {
+        if (hurry && this.crawl(pos)) {
+            return;
+        }
+        Vec3 target = Vec3.atBottomCenterOf(pos);
+        boolean down = pos.getY() < this.player.getY() - 0.8;
+        boolean up = pos.getY() > this.player.getY() - 0.2 || this.player.getAirSupply() < 80;
+        this.legs.look(target.add(0.0, 0.8, 0.0), 20.0F);
+        // A narrow hole needs more care. And whoever sneaks on the ground never falls over its edge.
+        if (this.flatDistance(target) < (down ? 0.15 : 0.25)) {
+            this.legs.press(0, 0, up && !down, false, down && !this.player.onGround());
+        } else if (down && this.player.onGround()) {
+            this.legs.walk(this.yawTo(target), false, false, false);
+        } else {
+            this.legs.walk(this.yawTo(target), up && !down || !this.player.isUnderWater() && !down, hurry && !this.gasping, false);
+        }
+    }
+
+    /** With the sprint key a player swims twice as fast, but only while his head is under water. He comes up to breathe. */
+    private boolean crawl(BlockPos pos) {
+        int air = this.player.getAirSupply();
+        this.gasping = air < (this.gasping ? this.player.getMaxAirSupply() - 10 : OUT_OF_BREATH);
+        if (this.gasping || this.swimsAhead() < 4 || this.player.getFoodData().getFoodLevel() <= 6) {
+            return false;
+        }
+        float yaw = this.yawTo(Vec3.atBottomCenterOf(pos));
+        if (!this.player.isUnderWater()) {
+            this.legs.turn(yaw, 40.0F, 25.0F);
+            this.legs.press(1, 0, false, false, true);
+            return true;
+        }
+        // Keeps his eyes just below the surface
+        double tooHigh = this.player.getEyeY() - (pos.getY() + 0.45);
+        this.legs.turn(yaw, (float) Mth.clamp(tooHigh * 50.0, -35.0, 35.0), 25.0F);
+        this.legs.press(1, 0, false, true, false);
+        return true;
+    }
+
+    /** How many of the next steps are in the water. */
+    private int swimsAhead() {
+        int count = 0;
+        while (count < 6 && this.path != null && this.index + count < this.path.size() && this.path.get(this.index + count).kind() == Path.Kind.SWIM) {
+            count++;
+        }
+        return count;
+    }
+
+    // ------------------------------------------------------------------ Doors, digging, building
+
+    private boolean openDoor(BlockPos pos) {
+        for (BlockPos cell : new BlockPos[]{pos, pos.above(), this.player.blockPosition()}) {
+            BlockState state = this.player.level().getBlockState(cell);
+            boolean closed = (state.getBlock() instanceof DoorBlock || state.getBlock() instanceof FenceGateBlock)
+                    && !state.getValue(BlockStateProperties.OPEN);
+            if (closed) {
+                Vec3 center = Vec3.atCenterOf(cell);
+                this.legs.look(center, 40.0F);
+                if (this.player.getEyePosition().distanceTo(center) < 3.0 && this.doorPause == 0) {
+                    this.hands.touch(cell);
+                    this.doorPause = 12;
+                }
+                if (this.flatDistance(center) > 1.6) {
+                    this.legs.walk(this.yawTo(center), false, false, false);
+                } else {
+                    this.legs.stand();
+                }
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean blocks(BlockPos pos) {
+        Level level = this.player.level();
+        BlockState state = level.getBlockState(pos);
+        if (state.is(Blocks.POWDER_SNOW)) {
+            return true;
+        }
+        if (state.isAir() || state.getBlock() instanceof DoorBlock || state.getBlock() instanceof FenceGateBlock) {
+            return false;
+        }
+        var shape = state.getCollisionShape(level, pos);
+        return !shape.isEmpty() && shape.max(Direction.Axis.Y) > 0.6;
+    }
+
+    /** A slab or deep snow. His head is higher there. */
+    private boolean raised(BlockPos pos) {
+        Level level = this.player.level();
+        var shape = level.getBlockState(pos).getCollisionShape(level, pos);
+        return !shape.isEmpty() && shape.max(Direction.Axis.Y) > 0.2 && shape.max(Direction.Axis.Y) <= 0.6;
+    }
+
+    private boolean floorMissing(BlockPos pos) {
+        Level level = this.player.level();
+        return level.getBlockState(pos).getCollisionShape(level, pos).isEmpty();
+    }
+
+    /** Digs whatever is in the way of this step. Returns true while he is busy with it. */
+    private boolean makeRoom(Path.Step step, BlockPos before) {
+        BlockPos pos = step.pos();
+        List<BlockPos> cells = new ArrayList<>(4);
+        switch (step.kind()) {
+            case UP -> {
+                cells.add(before.above(2));
+                if (this.raised(pos)) {
+                    cells.add(pos.above(2));
+                }
+                cells.add(pos.above());
+                cells.add(pos);
+            }
+            case RAFT -> {
+            }
+            case PILLAR -> cells.add(before.above(2));
+            case CLIMB -> cells.add(pos.above());
+            case DOWN -> {
+                if (this.raised(before)) {
+                    cells.add(before.above(2));
+                    cells.add(new BlockPos(pos.getX(), before.getY() + 2, pos.getZ()));
+                }
+                cells.add(new BlockPos(pos.getX(), before.getY() + 1, pos.getZ()));
+                cells.add(new BlockPos(pos.getX(), before.getY(), pos.getZ()));
+            }
+            case DIG_DOWN -> cells.add(new BlockPos(pos.getX(), before.getY() - 1, pos.getZ()));
+            default -> {
+                if (before.getY() == pos.getY() && (this.raised(pos) || this.raised(before))) {
+                    cells.add(before.above(2));
+                    cells.add(pos.above(2));
+                }
+                cells.add(pos.above());
+                cells.add(pos);
+            }
+        }
+        for (BlockPos cell : cells) {
+            if (this.blocks(cell)) {
+                Vec3 center = Vec3.atCenterOf(cell);
+                if (this.player.getEyePosition().distanceTo(center) > 4.3) {
+                    return false;
+                }
+                this.working = true;
+                this.legs.stand();
+                if (this.player.isInWater()) {
+                    // With his feet on the ground he digs five times as fast as floating
+                    double above = this.player.getY() - before.getY();
+                    boolean floats = this.floorMissing(before.below());
+                    this.legs.press(0, 0, floats || above < -0.3, false, !floats && above > 0.05);
+                }
+                if (this.hands.dig(cell)) {
+                    this.sinceProgress = 0;
+                }
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void bridge(BlockPos before, BlockPos pos) {
+        this.working = true;
+        Vec3 edge = Vec3.atBottomCenterOf(before);
+        Direction side = Direction.getNearest(pos.getX() - before.getX(), 0.0F, pos.getZ() - before.getZ());
+        double gone = (this.player.getX() - edge.x) * side.getStepX() + (this.player.getZ() - edge.z) * side.getStepZ();
+        if (gone < 0.25) {
+            // Sneaks to the edge, so he does not fall
+            this.legs.look(Vec3.atCenterOf(pos.below()), 30.0F);
+            this.legs.walk(this.yawTo(Vec3.atBottomCenterOf(pos)), false, false, true);
+            return;
+        }
+        this.legs.press(0, 0, false, false, true);
+        if (!this.hands.place(before.below(), side)) {
+            this.failures++;
+            this.stop();
+        } else {
+            this.sinceProgress = 0;
+        }
+    }
+
+    /** Puts a block into the water, right here or around a corner, while he floats next to it. */
+    private void raft(BlockPos before, BlockPos cell) {
+        this.working = true;
+        Vec3 place = Vec3.atBottomCenterOf(before);
+        if (this.flatDistance(place) > 0.18) {
+            this.legs.walk(this.yawTo(place), true, false, false);
+            if (this.flatDistance(place) > 0.4) {
+                return;
+            }
+        } else {
+            this.legs.press(0, 0, true, false, false);
+        }
+        if (this.player.tickCount % 5 != 0) {
+            return;
+        }
+        if (this.placeInto(cell)) {
+            this.sinceProgress = 0;
+            return;
+        }
+        for (Direction side : Direction.values()) {
+            BlockPos first = cell.relative(side);
+            if (!first.equals(before) && this.floorMissing(first) && !first.equals(before.above()) && this.placeInto(first)) {
+                this.sinceProgress = 0;
+                return;
+            }
+        }
+        this.failures++;
+        this.stop();
+    }
+
+    /** Clicks something solid next to this place, so that the new block appears here. */
+    private boolean placeInto(BlockPos cell) {
+        for (Direction side : Direction.values()) {
+            BlockPos against = cell.relative(side);
+            if (!this.floorMissing(against) && this.hands.place(against, side.getOpposite())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void pillar(BlockPos before) {
+        this.working = true;
+        Vec3 middle = Vec3.atBottomCenterOf(before);
+        this.legs.look(Vec3.atCenterOf(before.below()), 40.0F);
+        if (this.flatDistance(middle) > 0.22 && this.player.onGround()) {
+            this.legs.walk(this.yawTo(middle), false, false, true);
+            return;
+        }
+        this.legs.press(0, 0, true, false, false);
+        if (this.player.getY() > before.getY() + 1.0 && this.floorMissing(before)) {
+            if (this.hands.place(before.below(), Direction.UP)) {
+                this.sinceProgress = 0;
+            }
+        }
+    }
+}

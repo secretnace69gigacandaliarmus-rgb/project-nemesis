@@ -10,12 +10,12 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Catches missing texts and broken files, which the game would only show as odd names or pink squares. */
@@ -44,7 +44,7 @@ class ResourcesTest {
     @Test
     void everyTextUsedInTheCodeExists() throws IOException {
         Set<String> known = json("lang/en_us.json").keySet();
-        Pattern translatable = Pattern.compile("translatable\\(\"([a-zA-Z0-9_.]+[a-zA-Z0-9])\"");
+        Pattern translatable = Pattern.compile("translatable\\(\"([a-zA-Z0-9_]+\\.projectnemesis[a-zA-Z0-9_.]*[a-zA-Z0-9])\"");
         Pattern skinError = Pattern.compile("(?:SkinException|invalid)\\(\"([a-z0-9_]+)\"");
         Pattern widget = Pattern.compile("(?:text|addButton|addBox)\\((?:[^()\"]*, )?\"([a-z_.]+)\"");
         Pattern tooltip = Pattern.compile("(?:tooltip|addButton)\\(\"([a-z_]+)\"");
@@ -63,18 +63,6 @@ class ResourcesTest {
         assertTrue(missing.isEmpty(), "Missing texts: " + missing);
     }
 
-    @Test
-    void everySoundHasASubtitleAndIsRegistered() throws IOException {
-        JsonObject sounds = json("sounds.json");
-        Set<String> texts = json("lang/en_us.json").keySet();
-        String registry = Files.readString(SOURCES.resolve("com/projectnemesis/registry/ModSounds.java"));
-        assertFalse(sounds.keySet().isEmpty());
-        for (String name : sounds.keySet()) {
-            assertTrue(texts.contains(sounds.getAsJsonObject(name).get("subtitle").getAsString()), name + " has no subtitle");
-            assertTrue(registry.contains("\"" + name + "\""), name + " is not registered");
-        }
-    }
-
     private static void collect(Pattern pattern, String code, String prefix, String suffix, Set<String> known, Set<String> missing) {
         Matcher matcher = pattern.matcher(code);
         while (matcher.find()) {
@@ -85,8 +73,8 @@ class ResourcesTest {
         }
     }
 
-    private static long placeholders(String text) {
-        return Pattern.compile("%s").matcher(text).results().count();
+    private static List<String> placeholders(String text) {
+        return Pattern.compile("%(?:\\d+\\$)?s").matcher(text).results().map(MatchResult::group).sorted().toList();
     }
 
     private static JsonObject json(String name) throws IOException {

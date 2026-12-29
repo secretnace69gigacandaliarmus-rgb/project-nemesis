@@ -3,25 +3,30 @@ package com.projectnemesis.gametest;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.projectnemesis.ProjectNemesis;
+import com.projectnemesis.body.NemesisPlayer;
+import com.projectnemesis.client.RivalSkins;
 import com.projectnemesis.client.SkinLoader;
+import com.projectnemesis.client.screen.BrainScreen;
 import com.projectnemesis.client.screen.GearScreen;
 import com.projectnemesis.client.screen.NemesisEditorScreen;
+import com.projectnemesis.brain.plan.Personality;
+import com.projectnemesis.config.NemesisConfig;
 import com.projectnemesis.customization.Appearance;
-import com.projectnemesis.customization.GearMenu;
-import com.projectnemesis.entity.NemesisEntity;
-import com.projectnemesis.registry.ModEntities;
+import com.projectnemesis.networking.ModNetwork;
 import com.projectnemesis.registry.ModItems;
-import com.projectnemesis.registry.ModSounds;
+import com.projectnemesis.rival.Rival;
+import com.projectnemesis.rival.Rivals;
+import com.projectnemesis.rival.StarterGear;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
-import net.minecraft.client.resources.sounds.Sound;
-import net.minecraft.client.sounds.SoundManager;
-import net.minecraft.client.sounds.WeighedSoundEvents;
+import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
@@ -31,12 +36,12 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvent;
-import net.minecraft.util.RandomSource;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -44,15 +49,16 @@ import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.LevelSettings;
 import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.registries.RegistryObject;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -64,12 +70,16 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /**
- * Plays through the visible parts in the real client and takes pictures: his look, his poses and the whole editor from
- * the right-click to the finished copy. Starts only with ./gradlew runPhotoClient.
+ * Plays through the visible parts in the real client and takes pictures: his look, a hunt, a fight that is measured on
+ * the screen of the player, and the whole editor. Starts only with ./gradlew runPhotoClient.
  * Results: run-photo/result.txt and run-photo/screenshots.
  */
 @Mod.EventBusSubscriber(modid = ProjectNemesis.MOD_ID, value = Dist.CLIENT)
@@ -78,7 +88,6 @@ public final class PhotoClient {
     private static final Minecraft MC = Minecraft.getInstance();
     private static final int GROUND = -60;
     private static final int NOON = 5000;
-    private static final int MIDNIGHT = 18000;
 
     private record Step(String name, int seconds, BooleanSupplier done) {
     }
@@ -91,6 +100,18 @@ public final class PhotoClient {
     private static long frames;
     private static volatile int runningJobs;
 
+    // What the player at the screen does by himself during the fight, and what he notices
+    private static boolean playing;
+    private static boolean fleeing;
+    private static int lastHurt;
+    private static int hitsTaken;
+    private static int hitsGiven;
+    private static double farthestHit;
+    private static double fastestStep;
+    private static Vec3 lastSeen;
+    private static final double[] GAPS = {0.0, 0.0};
+    private static final Set<String> HEARD = new TreeSet<>();
+
     private PhotoClient() {
     }
 
@@ -98,102 +119,173 @@ public final class PhotoClient {
 
     private static void script() {
         step("title screen", 300, () -> MC.screen instanceof TitleScreen && MC.getOverlay() == null);
-        act("sounds", PhotoClient::checkSounds);
         act("create world", PhotoClient::createWorld);
         step("enter world", 300, () -> MC.player != null && MC.level != null && MC.screen == null && server() != null
                 && !server().getPlayerList().getPlayers().isEmpty());
         pause(60);
 
         look();
+        hunt();
+        duel();
         editor();
-        chase();
+        death();
         pause(10);
     }
 
     private static void look() {
-        onServer("line-up", level -> {
-            float[] angles = {0.0F, 40.0F, 130.0F, 180.0F};
-            for (int i = 0; i < angles.length; i++) {
-                statue(level, i * 2.2 - 3.3, 6.0, angles[i]);
-            }
-        });
-        camera(0.0, 0.0, 0.0F, 4.0F);
-        photo("01_look_by_day");
-        time(MIDNIGHT);
-        photo("02_look_by_night");
-        time(NOON);
-
-        onServer("fighting pose", level -> {
-            clear(level);
-            float[] angles = {20.0F, -35.0F, 90.0F, 200.0F};
-            for (int i = 0; i < angles.length; i++) {
-                NemesisEntity nemesis = statue(level, i * 2.2 - 3.3, 6.0, angles[i]);
-                nemesis.setAggressive(true);
-                if (i > 0) {
-                    nemesis.setGear(EquipmentSlot.MAINHAND, new ItemStack(i == 1 ? Items.IRON_SWORD : Items.DIAMOND_AXE));
-                }
-            }
-        });
-        photo("03_fighting_pose_by_day");
-        time(MIDNIGHT);
-        photo("04_fighting_pose_by_night");
-        time(NOON);
-
-        onServer("armor and skins", level -> {
-            clear(level);
-            NemesisEntity armored = statue(level, -3.3, 6.0, 25.0F);
-            dress(armored);
-            NemesisEntity armoredBack = statue(level, -1.1, 6.0, 200.0F);
-            dress(armoredBack);
-            NemesisEntity wide = statue(level, 1.1, 6.0, 0.0F);
-            wide.setAppearance(new Appearance("Steve", "gold", true, "file:steve.png", Appearance.Arms.AUTO));
-            NemesisEntity slim = statue(level, 3.3, 6.0, -25.0F);
-            slim.setAppearance(new Appearance("Alex", "#FF5555", true, "file:alex.png", Appearance.Arms.AUTO));
-            slim.setAggressive(true);
-            slim.setGear(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
-        });
         act("skin files", () -> {
             copySkin("wide/steve");
             copySkin("slim/alex");
         });
+        onServer("line-up", level -> {
+            NemesisConfig.HUNTING.set(false);
+            NemesisConfig.LEARNING.set(false);
+            NemesisConfig.CHAT.set(false);
+            level.setDayTime(NOON);
+            statue(level, -3.3, 6.0, Appearance.DEFAULT);
+            NemesisPlayer armed = statue(level, -1.1, 6.0, Appearance.DEFAULT);
+            wear(armed, new ItemStack(Items.IRON_HELMET), new ItemStack(Items.DIAMOND_CHESTPLATE), new ItemStack(Items.IRON_LEGGINGS),
+                    new ItemStack(Items.GOLDEN_BOOTS), new ItemStack(Items.SHIELD), new ItemStack(Items.NETHERITE_SWORD));
+            statue(level, 1.1, 6.0, new Appearance("Steve", "gold", true, "file:steve.png", Appearance.Arms.AUTO));
+            NemesisPlayer slim = statue(level, 3.3, 6.0, new Appearance("Alex", "#FF5555", true, "file:alex.png", Appearance.Arms.AUTO));
+            wear(slim, new ItemStack(Items.IRON_SWORD));
+        });
+        camera(0.0, 0.0, 0.0F, 4.0F);
         step("skins loaded", 20, () -> ready("file:steve.png") && ready("file:alex.png"));
         act("arms are recognized", () -> {
             result(!SkinLoader.get("file:steve.png").isSlim(Appearance.Arms.AUTO), "Steve has wide arms");
             result(SkinLoader.get("file:alex.png").isSlim(Appearance.Arms.AUTO), "Alex has slim arms");
         });
-        photo("05_armor_and_skins_with_names");
+        onServer("they look here", level -> bodies().forEach(body -> body.legs().face(180.0F, 0.0F)));
+        photo("01_look_with_names");
+        act("everybody sees the right skins", () -> {
+            int own = 0;
+            for (AbstractClientPlayer player : MC.level.players()) {
+                if (player != MC.player) {
+                    Appearance wanted = RivalSkins.of(player.getUUID());
+                    result(wanted != null && player.getSkinTextureLocation().equals(RivalSkins.look(wanted).texture())
+                            && player.getModelName().equals(RivalSkins.look(wanted).model()), player.getScoreboardName() + " wears " + player.getSkinTextureLocation());
+                    own += wanted != null && wanted.skin().isEmpty() ? 1 : 0;
+                    result(player.getBbHeight() == MC.player.getBbHeight() && player.getBbWidth() == MC.player.getBbWidth(),
+                            player.getScoreboardName() + " is as tall and as wide as the player");
+                }
+            }
+            result(own == 2, "Two of them wear their own skin");
+            MC.options.keyPlayerList.setDown(true);
+        });
+        pause(5);
+        photo("02_player_list_names");
+        act("release the key", () -> MC.options.keyPlayerList.setDown(false));
+
+        onServer("beside the player", level -> {
+            clear(level);
+            statue(level, 1.6, 0.0, Appearance.DEFAULT).legs().face(0.0F, 0.0F);
+        });
+        act("look at oneself", () -> MC.options.setCameraType(CameraType.THIRD_PERSON_FRONT));
+        photo("03_beside_the_player");
+        act("back to normal", () -> MC.options.setCameraType(CameraType.FIRST_PERSON));
     }
 
-    /** No statue this time: he sees the player, comes running and hits him. */
-    private static void chase() {
-        boolean[] alerted = {false};
-        act("listen", () -> MC.getSoundManager().addListener((sound, events) ->
-                alerted[0] |= sound.getLocation().equals(ModSounds.NEMESIS_ALERT.getId())));
+    /** The player runs away from him, then hides on a pillar. */
+    private static void hunt() {
         onServer("he comes", level -> {
             clear(level);
+            NemesisConfig.HUNTING.set(true);
             player().getInventory().clearContent();
+            player().getAttribute(Attributes.MAX_HEALTH).setBaseValue(400.0);
+            player().setHealth(400.0F);
             player().setGameMode(GameType.SURVIVAL);
-            NemesisEntity nemesis = statue(level, 0.0, 14.0, 0.0F);
-            nemesis.setNoAi(false);
-            nemesis.setGear(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+            NemesisPlayer nemesis = Rivals.get(level.getServer()).summon(level, new Vec3(0.5, GROUND, 40.5), player());
+            // Goes straight for the player instead of sneaking up
+            nemesis.rival().setPersonality(Personality.BERSERKER);
+            wear(nemesis, new ItemStack(Items.IRON_SWORD));
         });
-        step("he is close", 30, () -> nemesisOnClient() != null && nemesisOnClient().distanceTo(MC.player) < 7.0F);
-        photo("15_chase");
-        step("he hits", 30, () -> MC.player.getHealth() < MC.player.getMaxHealth());
-        photo("16_first_hit");
-        act("alert sound", () -> result(alerted[0], "The player hears that he was found"));
-        onServer("stop the fight", level -> {
+        step("he is in sight", 30, () -> nemesisOnClient() != null && nemesisOnClient().distanceTo(MC.player) < 13.0F);
+        photo("04_he_comes");
+        act("run", () -> {
+            MC.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+            fleeing = true;
+        });
+        pause(50);
+        photo("05_he_chases");
+        act("stop", () -> {
+            fleeing = false;
+            release();
+            MC.options.setCameraType(CameraType.FIRST_PERSON);
+        });
+
+        onServer("on a pillar", level -> {
             clear(level);
-            player().setGameMode(GameType.CREATIVE);
+            for (int y = 0; y < 7; y++) {
+                level.setBlockAndUpdate(new BlockPos(0, GROUND + y, 0), Blocks.OBSIDIAN.defaultBlockState());
+            }
+            player().teleportTo(level, 0.5, GROUND + 7, 0.5, 0.0F, 60.0F);
+            NemesisPlayer nemesis = Rivals.get(level.getServer()).summon(level, new Vec3(0.5, GROUND, 14.5), player());
+            nemesis.rival().setPersonality(Personality.BERSERKER);
+            wear(nemesis, new ItemStack(Items.IRON_SWORD), new ItemStack(Items.COBBLESTONE, 64));
+        });
+        spectator(new Vec3(7.5, GROUND + 1.5, 8.5), new Vec3(0.5, GROUND + 5.0, 0.5));
+        step("he builds", 40, () -> nemesisOnClient() != null && nemesisOnClient().getY() > GROUND + 3.0);
+        photo("06_he_builds");
+        act("back to the player", () -> MC.setCameraEntity(MC.player));
+        step("he is up", 40, () -> MC.player.hurtTime > 0);
+        onServer("take the pillar away", level -> {
+            clear(level);
+            BlockPos.betweenClosed(-8, GROUND, -8, 8, GROUND + 12, 8).forEach(pos -> level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState()));
+            player().teleportTo(level, 0.5, GROUND, 0.5, 0.0F, 0.0F);
         });
     }
 
-    /** The way a player goes: tool in hand, right-click, type, save, gear, use for new ones, spawn a new one. */
-    private static void editor() {
-        onServer("one Nemesis and a tool", level -> {
-            clear(level);
-            statue(level, 0.0, 3.0, 0.0F);
+    /** A real client fights against him. Everything is measured the way the player sees it on the screen. */
+    private static void duel() {
+        act("listen", () -> MC.getSoundManager().addListener((sound, events) -> HEARD.add(sound.getLocation().toString())));
+        onServer("duel", level -> {
+            NemesisConfig.LEARNING.set(true);
+            NemesisConfig.DREAM_DECISIONS.set(40_000);
+            NemesisConfig.DREAM_CPU_SHARE.set(1.0);
             ServerPlayer player = player();
+            player.getInventory().clearContent();
+            Arena.fill(player, new ItemStack(Items.IRON_SWORD), new ItemStack(Items.IRON_CHESTPLATE), new ItemStack(Items.IRON_LEGGINGS),
+                    new ItemStack(Items.IRON_HELMET), new ItemStack(Items.IRON_BOOTS));
+            player.setHealth(400.0F);
+            // Without gear of his own he looks at the player and brings the same
+            NemesisPlayer nemesis = Rivals.get(level.getServer()).summon(level, new Vec3(0.5, GROUND, 9.5), player);
+            nemesis.rival().setPersonality(Personality.BERSERKER);
+            nemesis.getAttribute(Attributes.MAX_HEALTH).setBaseValue(400.0);
+            nemesis.setHealth(400.0F);
+        });
+        act("fight", () -> {
+            result(nemesisOnServer().getInventory().countItem(Items.IRON_SWORD) == 1 && nemesisOnServer().getArmorValue() == 15,
+                    "He brings the same gear as the player");
+            playing = true;
+        });
+        step("first hits", 60, () -> hitsTaken >= 2);
+        photo("07_duel");
+        pause(100);
+        act("watch from the side", () -> spectate(nemesisOnClient().position().add(MC.player.position()).scale(0.5).add(4.0, 0.6, 4.0),
+                nemesisOnClient().position().add(MC.player.position()).scale(0.5).add(0.0, 1.0, 0.0)));
+        photo("07_from_the_side");
+        act("back to the player again", () -> MC.setCameraEntity(MC.player));
+        pause(100);
+        photo("08_duel_later");
+        step("enough hits", 90, () -> hitsTaken >= 12 && hitsGiven >= 3);
+        act("stop the fight", () -> {
+            playing = false;
+            release();
+            result(farthestHit <= 3.4, String.format(Locale.ROOT, "He hit %d times, from at most %.2f blocks as seen on the screen", hitsTaken, farthestHit));
+            result(hitsGiven >= 3, "The player hit him " + hitsGiven + " times");
+            result(fastestStep < 0.9, String.format(Locale.ROOT, "Fastest movement on the screen: %.2f blocks in a tick", fastestStep));
+            result(HEARD.stream().anyMatch(sound -> sound.startsWith("minecraft:entity.player.")), "He sounds like a player: " + HEARD);
+            result(HEARD.stream().noneMatch(sound -> sound.contains("warden") || sound.contains("zombie") || sound.startsWith(ProjectNemesis.MOD_ID)), "No monster sounds");
+            note(String.format(Locale.ROOT, "Server time per tick: %.1f ms", server().getAverageTickTime()));
+        });
+    }
+
+    /** The way a player goes: tool in hand, right-click, type, save, gear, brain, use for new ones, send away, call again. */
+    private static void editor() {
+        onServer("creative mode and a tool", level -> {
+            ServerPlayer player = player();
+            player.setGameMode(GameType.CREATIVE);
             player.getInventory().clearContent();
             player.getInventory().setItem(0, new ItemStack(ModItems.NEMESIS_TOOL.get()));
             player.getInventory().setItem(1, new ItemStack(ModItems.NEMESIS_SPAWN_EGG.get()));
@@ -201,92 +293,259 @@ public final class PhotoClient {
             player.getInventory().setItem(10, new ItemStack(Items.IRON_HELMET));
             player.getInventory().setItem(11, new ItemStack(Items.GOLDEN_APPLE, 8));
             player.getInventory().setItem(12, new ItemStack(Items.NETHERITE_SWORD));
+            player.teleportTo(level, 0.5, GROUND, 0.5, 0.0F, 0.0F);
+            NemesisPlayer nemesis = nemesisOnServer();
+            nemesis.teleportTo(level, 0.5, GROUND, 3.5, 180.0F, 0.0F);
         });
-        step("client sees him", 20, () -> nemesisOnClient() != null && MC.player.getMainHandItem().is(ModItems.NEMESIS_TOOL.get()));
-        photo("06_tool_in_hand");
-        act("right-click", () -> MC.gameMode.interact(MC.player, nemesisOnClient(), InteractionHand.MAIN_HAND));
-        step("editor opens", 20, () -> MC.screen instanceof NemesisEditorScreen);
+        step("client sees him", 20, () -> nemesisOnClient() != null && MC.player.getMainHandItem().is(ModItems.NEMESIS_TOOL.get())
+                && nemesisOnClient().distanceTo(MC.player) < 8.0F);
+        act("look at him", () -> lookAt(nemesisOnClient().getEyePosition()));
+        photo("09_tool_in_hand");
+        openEditor("");
         act("labels fit", PhotoClient::checkLabels);
-        photo("07_editor_own_look");
+        photo("10_editor");
 
         act("type", () -> {
             box(0).setValue("Varok");
             box(1).setValue("#FF5555");
             box(2).setValue("<img src=\"file:steve.png\">");
         });
-        step("preview shows the skin", 20, () -> nemesisOnClient().getSkin().equals("file:steve.png"));
-        photo("08_editor_with_skin");
-        photo("08_editor_with_help");
-        act("server does not know yet", () -> result(nemesisOnServer().getSkin().isEmpty(), "The preview stays on the client until it is saved"));
+        pause(20);
+        photo("11_editor_with_skin");
+        photo("12_editor_with_help");
+        act("server does not know yet", () -> result(rival().appearance().skin().isEmpty(), "The preview stays on the client until it is saved"));
         act("save", () -> press("save"));
-        step("server has it", 20, () -> nemesisOnServer().getSkin().equals("file:steve.png")
-                && "Varok".equals(nemesisOnServer().getName().getString()) && MC.screen == null);
+        step("server has it", 20, () -> rival().appearance().skin().equals("file:steve.png")
+                && "Varok".equals(nemesisOnServer().getDisplayName().getString()) && MC.screen == null);
+        step("client shows it", 20, () -> nemesisOnClient().getDisplayName().getString().equals("Varok")
+                && nemesisOnClient().getSkinTextureLocation().equals(SkinLoader.get("file:steve.png").texture()));
 
-        act("open again", () -> MC.gameMode.interact(MC.player, nemesisOnClient(), InteractionHand.MAIN_HAND));
-        step("editor opens again", 20, () -> MC.screen instanceof NemesisEditorScreen);
+        openEditor(" again");
         act("fields are filled in", () -> result(box(0).getValue().equals("Varok") && box(1).getValue().equals("#FF5555")
                 && box(2).getValue().equals("file:steve.png"), "The editor shows the saved values"));
         act("bad input", () -> {
             box(1).setValue("no color");
             box(2).setValue("this is nothing");
         });
-        photo("09_editor_bad_input");
+        pause(20);
+        photo("13_editor_bad_input");
         act("cancel", () -> press("cancel"));
-        step("preview is undone", 20, () -> MC.screen == null && nemesisOnClient().getSkin().equals("file:steve.png"));
+        pause(10);
+        act("nothing was saved", () -> result(rival().appearance().skin().equals("file:steve.png"), "Cancel changes nothing"));
 
-        act("open for gear", () -> MC.gameMode.interact(MC.player, nemesisOnClient(), InteractionHand.MAIN_HAND));
-        step("editor opens for gear", 20, () -> MC.screen instanceof NemesisEditorScreen);
+        openEditor(" for gear");
         act("press gear", () -> press("gear"));
         step("gear opens", 20, () -> MC.screen instanceof GearScreen);
-        photo("10_gear_empty");
-        act("shift-click everything", () -> {
-            int firstPlayerSlot = GearMenu.GEAR_SLOTS.size() + NemesisEntity.BAG_SIZE;
-            for (int i = 0; i < 3; i++) {
-                click(firstPlayerSlot + i, ClickType.QUICK_MOVE);
+        act("the hint fits", () -> {
+            for (String language : new String[]{"en_us", "de_de"}) {
+                String hint = texts(language).get("gui.projectnemesis.gear.hint").getAsString();
+                result(MC.font.width(hint) <= 162, "The hint in the gear window fits in " + language);
             }
-            click(firstPlayerSlot + 3, ClickType.PICKUP);
-            click(GearMenu.GEAR_SLOTS.indexOf(EquipmentSlot.MAINHAND), ClickType.PICKUP);
         });
-        step("server has the gear", 20, () -> nemesisOnServer().getMainHandItem().is(Items.NETHERITE_SWORD)
-                && nemesisOnServer().getItemBySlot(EquipmentSlot.CHEST).is(Items.DIAMOND_CHESTPLATE)
-                && nemesisOnServer().getItemBySlot(EquipmentSlot.HEAD).is(Items.IRON_HELMET)
-                && nemesisOnServer().getBag().countItem(Items.GOLDEN_APPLE) == 8);
-        photo("11_gear_filled");
+        photo("14_gear");
+        act("empty him and shift-click everything", () -> {
+            for (int i = 0; i < 41; i++) {
+                if (MC.player.containerMenu.getSlot(i).hasItem()) {
+                    click(i, 1, ClickType.THROW);
+                }
+            }
+            for (int i = 0; i < 4; i++) {
+                click(41 + i, 0, ClickType.QUICK_MOVE);
+            }
+        });
+        step("server has the gear", 20, () -> nemesisOnServer().getInventory().countItem(Items.NETHERITE_SWORD) == 1
+                && nemesisOnServer().getInventory().getArmor(2).is(Items.DIAMOND_CHESTPLATE) && nemesisOnServer().getInventory().getArmor(3).is(Items.IRON_HELMET)
+                && nemesisOnServer().getInventory().countItem(Items.GOLDEN_APPLE) == 8);
+        photo("15_gear_filled");
         act("close", () -> MC.screen.onClose());
+        step("it is his starter gear", 20, () -> rival().gear() != null && rival().gear().size() == 4);
 
-        act("open for template", () -> MC.gameMode.interact(MC.player, nemesisOnClient(), InteractionHand.MAIN_HAND));
-        step("editor opens for template", 20, () -> MC.screen instanceof NemesisEditorScreen);
+        openEditor(" for the brain");
+        step("the fight is over", 40, () -> rival().learning(server()).knowledge().players().stream().anyMatch(player -> player.fights > 0));
+        act("press brain", () -> press("brain"));
+        step("brain opens", 20, () -> MC.screen instanceof BrainScreen);
+        act("labels of the brain page fit", PhotoClient::checkLabels);
+        pause(30);
+        photo("16_brain");
+        onServer("he should think about the fight", level -> {
+            var learning = rival().learning(level.getServer());
+            learning.knowledge().players().forEach(learning::dreamAbout);
+        });
+        step("he is practicing", 60, () -> Rivals.get(server()).dreamer().progress().fights() > 0);
+        pause(60);
+        photo("17_brain_practicing");
+        step("he has practiced", 400, () -> rival().learning(server()).knowledge().players().stream().anyMatch(player -> player.dreams > 0));
+        pause(40);
+        photo("18_brain_after_practice");
+        act("numbers", () -> rival().learning(server()).knowledge().players().forEach(player -> note(player.name + ": " + player.dreams
+                + " imagined fights, chance " + player.chanceAtFirst + " -> " + player.chance + ", predicts " + player.understanding)));
+        act("back to the editor", () -> press("back"));
+        step("editor is back", 20, () -> MC.screen instanceof NemesisEditorScreen);
+
         act("press use for new ones", () -> press("use_for_new_ones"));
         pause(20);
-        photo("12_editor_with_gear");
-        act("close editor", () -> press("cancel"));
-
-        onServer("remove him", PhotoClient::clear);
-        step("he is gone", 20, () -> nemesisOnClient() == null);
-        act("use the egg", () -> {
-            MC.player.getInventory().selected = 1;
-            BlockPos ground = BlockPos.containing(0.0, GROUND - 1, 4.0);
-            MC.gameMode.useItemOn(MC.player, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(ground).add(0.0, 0.5, 0.0), Direction.UP, ground, false));
+        photo("19_editor_with_gear");
+        act("open the brain page again", () -> press("brain"));
+        step("brain opens again", 20, () -> MC.screen instanceof BrainScreen);
+        act("send away", () -> press("send_away"));
+        step("question", 20, () -> MC.screen instanceof ConfirmScreen);
+        photo("20_send_away");
+        UUID[] id = {null};
+        act("yes", () -> {
+            id[0] = rival().id();
+            MC.screen.children().stream().filter(child -> child instanceof Button button && button.getMessage().equals(net.minecraft.network.chat.CommonComponents.GUI_YES))
+                    .map(Button.class::cast).findFirst().orElseThrow().onPress();
         });
+        step("he is gone", 20, () -> nemesisOnClient() == null && nemesisOnServer() == null);
+        challenge();
+        step("he is back", 20, () -> nemesisOnClient() != null && nemesisOnServer() != null);
+        act("he is the same one", () -> result(rival().id().equals(id[0]) && !rival().learning(server()).knowledge().players().isEmpty(), "The same one comes back and remembers the player"));
+        onServer("erase him", level -> Rivals.get(level.getServer()).forget(rival()));
+        step("he is gone again", 20, () -> nemesisOnClient() == null && nemesisOnServer() == null);
+        challenge();
         step("a new one appears", 20, () -> nemesisOnClient() != null && nemesisOnServer() != null);
         act("he starts like the template", () -> {
-            NemesisEntity fresh = nemesisOnServer();
-            result(fresh.getAppearance().equals(new Appearance("Varok", "#FF5555", false, "file:steve.png", Appearance.Arms.AUTO)),
-                    "A new one has the same name and skin: " + fresh.getAppearance());
-            result(fresh.getMainHandItem().is(Items.NETHERITE_SWORD) && fresh.getBag().countItem(Items.GOLDEN_APPLE) == 8, "A new one has the same gear");
+            NemesisPlayer fresh = nemesisOnServer();
+            result(fresh.rival().appearance().equals(new Appearance("Varok", "#FF5555", true, "file:steve.png", Appearance.Arms.AUTO)),
+                    "A new one has the same name and skin: " + fresh.rival().appearance());
+            result(fresh.getInventory().countItem(Items.NETHERITE_SWORD) == 1 && fresh.getInventory().countItem(Items.GOLDEN_APPLE) == 8, "A new one has the same gear");
+            result(!fresh.rival().id().equals(id[0]), "A new one has a brain of his own");
         });
-        photo("13_new_one_from_egg");
+        pause(20);
+        act("look at the new one", () -> lookAt(nemesisOnClient().getEyePosition()));
+        photo("21_new_one_with_names");
 
-        // Needs the internet, so a failure is only noted.
+        // Needs the internet, so a failure is only noted
         act("skin of a real player", () -> SkinLoader.get("Notch"));
         step("answer for the player skin", 40, () -> SkinLoader.get("Notch").state() != SkinLoader.State.LOADING);
         act("note the answer", () -> note("Skin of Notch: " + SkinLoader.get("Notch").state() + ", " + SkinLoader.get("Notch").message().getString()));
-        act("wear it", () -> onServerNow(level -> nemesisOnServer().setAppearance(
-                new Appearance("Notch", "aqua", true, "Notch", Appearance.Arms.AUTO))));
-        pause(20);
-        photo("14_player_skin");
+        onServer("wear it", level -> dress(rival(), new Appearance("Notch", "aqua", true, "Notch", Appearance.Arms.AUTO)));
+        act("look at him", () -> lookAt(nemesisOnClient().getEyePosition()));
+        photo("22_player_skin_with_names");
         act("private addresses", () -> SkinLoader.get("http://127.0.0.1/skin.png"));
         step("private address is refused", 20, () -> SkinLoader.get("http://127.0.0.1/skin.png").state() == SkinLoader.State.FAILED);
+    }
+
+    /** He dies, leaves the game, and joins again a few seconds later. */
+    private static void death() {
+        // Nobody can be hurt in the first three seconds after joining
+        pause(70);
+        onServer("kill him", level -> {
+            NemesisConfig.MIN_RETURN.set(5);
+            NemesisConfig.MAX_RETURN.set(8);
+            NemesisConfig.RETURN_DISTANCE.set(16);
+            NemesisConfig.CHAT.set(true);
+            nemesisOnServer().hurt(level.damageSources().playerAttack(player()), 10000.0F);
+        });
+        photo("23_he_dies_with_names");
+        step("he has left", 20, () -> nemesisOnServer() == null && nemesisOnClient() == null);
+        step("he returns", 40, () -> nemesisOnServer() != null && nemesisOnClient() != null);
+        step("he comes closer", 40, () -> nemesisOnClient().distanceTo(MC.player) < 9.0F);
+        act("look at him", () -> lookAt(nemesisOnClient().getEyePosition()));
+        photo("24_he_is_back_with_names");
+        onServer("clean up", PhotoClient::clear);
+    }
+
+    /** Looks at the scene from outside. Only the picture changes, the player stays where he is. */
+    private static void spectator(Vec3 from, Vec3 to) {
+        act("watch from outside", () -> spectate(from, to));
+    }
+
+    private static void spectate(Vec3 from, Vec3 to) {
+        ArmorStand camera = new ArmorStand(MC.level, from.x, from.y - 1.7, from.z);
+        Vec3 way = to.subtract(from);
+        float yaw = (float) Math.toDegrees(Math.atan2(way.z, way.x)) - 90.0F;
+        float pitch = (float) -Math.toDegrees(Math.atan2(way.y, way.horizontalDistance()));
+        camera.moveTo(from.x, from.y - 1.7, from.z, yaw, pitch);
+        camera.setYHeadRot(yaw);
+        camera.yHeadRotO = yaw;
+        MC.setCameraEntity(camera);
+    }
+
+    private static void openEditor(String why) {
+        act("right-click" + why, () -> {
+            MC.player.getInventory().selected = 0;
+            MC.gameMode.interact(MC.player, nemesisOnClient(), InteractionHand.MAIN_HAND);
+        });
+        step("editor opens" + why, 20, () -> MC.screen instanceof NemesisEditorScreen);
+    }
+
+    private static void challenge() {
+        act("use the challenge", () -> {
+            MC.setScreen(null);
+            MC.player.getInventory().selected = 1;
+            BlockPos ground = BlockPos.containing(0.5, GROUND - 1, 4.5);
+            MC.gameMode.useItemOn(MC.player, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(ground).add(0.0, 0.5, 0.0), Direction.UP, ground, false));
+        });
+    }
+
+    // ------------------------------------------------------------------ The player at the screen
+
+    /** Fights like somebody who does not think much: runs at him, jumps now and then, hits when the weapon is ready. */
+    private static void play() {
+        AbstractClientPlayer nemesis = nemesisOnClient();
+        if (MC.player == null || nemesis == null || MC.screen != null) {
+            return;
+        }
+        if (fleeing) {
+            // In a curve, so he can be seen behind
+            MC.player.setYRot(MC.player.getYRot() + 1.6F);
+            MC.player.setXRot(0.0F);
+            MC.options.keyUp.setDown(true);
+            MC.options.keySprint.setDown(true);
+            MC.options.keyJump.setDown(true);
+            return;
+        }
+        if (!playing) {
+            return;
+        }
+        lookAt(nemesis.position().add(0.0, 1.2, 0.0));
+        double distance = nemesis.distanceTo(MC.player);
+        MC.options.keyUp.setDown(distance > 2.4);
+        MC.options.keySprint.setDown(distance > 4.0);
+        MC.options.keyJump.setDown(distance < 4.5 && MC.player.tickCount % 26 < 3);
+        MC.options.keyLeft.setDown(MC.player.tickCount / 30 % 3 == 0);
+        if (MC.hitResult instanceof EntityHitResult hit && hit.getEntity() == nemesis && MC.player.getAttackStrengthScale(0.5F) > 0.95F) {
+            MC.gameMode.attack(MC.player, nemesis);
+            MC.player.swing(InteractionHand.MAIN_HAND);
+            hitsGiven++;
+        }
+    }
+
+    private static void release() {
+        MC.options.keyUp.setDown(false);
+        MC.options.keySprint.setDown(false);
+        MC.options.keyJump.setDown(false);
+        MC.options.keyLeft.setDown(false);
+    }
+
+    /** Notes from where a hit came, on the screen of the one who was hit. */
+    private static void measure() {
+        AbstractClientPlayer nemesis = nemesisOnClient();
+        if (!playing || nemesis == null || MC.player == null) {
+            lastSeen = null;
+            return;
+        }
+        Vec3 eye = nemesis.getEyePosition();
+        GAPS[1] = GAPS[0];
+        GAPS[0] = Math.sqrt(MC.player.getBoundingBox().distanceToSqr(eye));
+        if (lastSeen != null) {
+            fastestStep = Math.max(fastestStep, nemesis.position().subtract(lastSeen).horizontalDistance());
+        }
+        lastSeen = nemesis.position();
+        int hurt = MC.player.hurtTime;
+        if (hurt > lastHurt) {
+            hitsTaken++;
+            // The message about the hit may arrive just before or just after the movement of the same moment
+            farthestHit = Math.max(farthestHit, Math.min(GAPS[0], GAPS[1]));
+        }
+        lastHurt = hurt;
+    }
+
+    private static void lookAt(Vec3 point) {
+        Vec3 way = point.subtract(MC.player.getEyePosition());
+        MC.player.setYRot((float) Math.toDegrees(Math.atan2(way.z, way.x)) - 90.0F);
+        MC.player.setXRot((float) -Math.toDegrees(Math.atan2(way.y, way.horizontalDistance())));
     }
 
     // ------------------------------------------------------------------ Stage
@@ -301,30 +560,38 @@ public final class PhotoClient {
                 registries -> registries.registryOrThrow(Registries.WORLD_PRESET).getHolderOrThrow(WorldPresets.FLAT).value().createWorldDimensions());
     }
 
-    /** Stands still at x, z in front of the camera. At angle 0 he looks at the camera. */
-    private static NemesisEntity statue(ServerLevel level, double x, double z, float angle) {
-        NemesisEntity nemesis = ModEntities.NEMESIS.get().create(level);
-        float yaw = 180.0F + angle;
-        nemesis.moveTo(x, GROUND, z, yaw, 0.0F);
-        nemesis.setYHeadRot(yaw);
-        nemesis.setYBodyRot(yaw);
-        nemesis.setNoAi(true);
-        level.addFreshEntity(nemesis);
+    /** He only stands there. */
+    private static NemesisPlayer statue(ServerLevel level, double x, double z, Appearance appearance) {
+        NemesisPlayer nemesis = Rivals.get(level.getServer()).summon(level, new Vec3(x, GROUND, z), null);
+        nemesis.getInventory().clearContent();
+        nemesis.rival().setGear(new net.minecraft.nbt.ListTag());
+        dress(nemesis.rival(), appearance);
+        nemesis.legs().face(180.0F, 0.0F);
         return nemesis;
     }
 
-    private static void dress(NemesisEntity nemesis) {
-        nemesis.setGear(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
-        nemesis.setGear(EquipmentSlot.CHEST, new ItemStack(Items.DIAMOND_CHESTPLATE));
-        nemesis.setGear(EquipmentSlot.LEGS, new ItemStack(Items.IRON_LEGGINGS));
-        nemesis.setGear(EquipmentSlot.FEET, new ItemStack(Items.GOLDEN_BOOTS));
-        nemesis.setGear(EquipmentSlot.MAINHAND, new ItemStack(Items.NETHERITE_SWORD));
+    private static void dress(Rival rival, Appearance appearance) {
+        rival.setAppearance(appearance);
+        ModNetwork.tellEveryone(server(), rival);
+        NemesisPlayer body = Rivals.get(server()).body(rival);
+        body.refreshDisplayName();
+        body.refreshTabListName();
+    }
+
+    private static void wear(NemesisPlayer nemesis, ItemStack... gear) {
+        nemesis.getInventory().clearContent();
+        Arena.fill(nemesis, gear);
+        nemesis.rival().setGear(StarterGear.capture(nemesis.getInventory()));
+        nemesis.hands().backpack().forget();
+        nemesis.hands().backpack().dress();
     }
 
     private static void clear(ServerLevel level) {
+        Rivals rivals = Rivals.get(level.getServer());
+        List.copyOf(rivals.all()).forEach(rivals::forget);
         List<Entity> old = new ArrayList<>();
         level.getAllEntities().forEach(entity -> {
-            if (entity instanceof NemesisEntity) {
+            if (entity instanceof ItemEntity) {
                 old.add(entity);
             }
         });
@@ -333,11 +600,6 @@ public final class PhotoClient {
 
     private static void camera(double x, double z, float yaw, float pitch) {
         onServer("camera", level -> player().teleportTo(level, x, GROUND, z, yaw, pitch));
-        pause(20);
-    }
-
-    private static void time(int ticks) {
-        onServer("time of day", level -> level.setDayTime(ticks));
         pause(20);
     }
 
@@ -354,39 +616,34 @@ public final class PhotoClient {
     private static boolean ready(String skin) {
         SkinLoader.Skin loaded = SkinLoader.get(skin);
         if (loaded.state() == SkinLoader.State.FAILED) {
-            // The renderer may have asked before the file was there.
+            // Somebody may have asked before the file was there
             SkinLoader.forget(skin);
         }
         return loaded.state() == SkinLoader.State.READY;
     }
 
-    /** No label of the editor may be wider than its button, in any language of the mod. */
+    /** No label of the open screen may be wider than its button, in any language of the mod. */
     private static void checkLabels() {
         for (String language : new String[]{"en_us", "de_de"}) {
-            JsonObject texts;
-            try (Reader reader = MC.getResourceManager().openAsReader(ProjectNemesis.id("lang/" + language + ".json"))) {
-                texts = JsonParser.parseReader(reader).getAsJsonObject();
-            } catch (IOException e) {
-                throw new IllegalStateException(e);
-            }
+            JsonObject texts = texts(language);
             List<String> tooWide = new ArrayList<>();
             for (GuiEventListener child : MC.screen.children()) {
-                if (child instanceof Button button && button.getMessage().getContents() instanceof TranslatableContents label) {
+                if (child instanceof Button button && button.getMessage().getContents() instanceof TranslatableContents label && texts.has(label.getKey())) {
                     String text = texts.get(label.getKey()).getAsString();
                     if (MC.font.width(text) > button.getWidth() - 4) {
                         tooWide.add(text);
                     }
                 }
             }
-            result(tooWide.isEmpty(), "All button labels fit in " + language + (tooWide.isEmpty() ? "" : ", except " + tooWide));
+            result(tooWide.isEmpty(), "All button labels of " + MC.screen.getClass().getSimpleName() + " fit in " + language + (tooWide.isEmpty() ? "" : ", except " + tooWide));
         }
     }
 
-    private static void checkSounds() {
-        for (RegistryObject<SoundEvent> sound : List.of(ModSounds.NEMESIS_AMBIENT, ModSounds.NEMESIS_ALERT, ModSounds.NEMESIS_HURT, ModSounds.NEMESIS_DEATH)) {
-            WeighedSoundEvents events = MC.getSoundManager().getSoundEvent(sound.getId());
-            Sound file = events == null ? SoundManager.EMPTY_SOUND : events.getSound(RandomSource.create());
-            result(file != SoundManager.EMPTY_SOUND && events.getSubtitle() != null, "Sound " + sound.getId() + " plays " + file.getLocation());
+    private static JsonObject texts(String language) {
+        try (Reader reader = MC.getResourceManager().openAsReader(ProjectNemesis.id("lang/" + language + ".json"))) {
+            return JsonParser.parseReader(reader).getAsJsonObject();
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
         }
     }
 
@@ -397,24 +654,24 @@ public final class PhotoClient {
     }
 
     private static ServerPlayer player() {
-        return server().getPlayerList().getPlayers().get(0);
+        return server().getPlayerList().getPlayers().stream().filter(player -> !(player instanceof NemesisPlayer)).findFirst().orElseThrow();
     }
 
-    private static NemesisEntity nemesisOnClient() {
-        return MC.level == null ? null : first(MC.level.entitiesForRendering());
+    private static List<NemesisPlayer> bodies() {
+        return Rivals.get(server()).bodies();
     }
 
-    private static NemesisEntity nemesisOnServer() {
-        return first(server().overworld().getAllEntities());
+    private static AbstractClientPlayer nemesisOnClient() {
+        return MC.level == null ? null : MC.level.players().stream().filter(player -> player != MC.player && player.isAlive()).findFirst().orElse(null);
     }
 
-    private static NemesisEntity first(Iterable<Entity> entities) {
-        for (Entity entity : entities) {
-            if (entity instanceof NemesisEntity nemesis && nemesis.isAlive()) {
-                return nemesis;
-            }
-        }
-        return null;
+    private static NemesisPlayer nemesisOnServer() {
+        List<NemesisPlayer> bodies = bodies();
+        return bodies.isEmpty() ? null : bodies.get(0);
+    }
+
+    private static Rival rival() {
+        return Rivals.get(server()).all().get(0);
     }
 
     private static EditBox box(int index) {
@@ -446,17 +703,22 @@ public final class PhotoClient {
         }
     }
 
-    private static void click(int slot, ClickType type) {
-        MC.gameMode.handleInventoryMouseClick(MC.player.containerMenu.containerId, slot, 0, type, MC.player);
+    private static void click(int slot, int button, ClickType type) {
+        MC.gameMode.handleInventoryMouseClick(MC.player.containerMenu.containerId, slot, button, type, MC.player);
     }
 
     // ------------------------------------------------------------------ Steps
 
     @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (!ACTIVE || event.phase != TickEvent.Phase.END) {
+        if (!ACTIVE) {
             return;
         }
+        if (event.phase == TickEvent.Phase.START) {
+            play();
+            return;
+        }
+        measure();
         if (STEPS.isEmpty()) {
             script();
         }
@@ -513,26 +775,22 @@ public final class PhotoClient {
     private static void onServer(String name, Consumer<ServerLevel> job) {
         step(name, 60, () -> {
             if (age == 1) {
-                onServerNow(job);
+                runningJobs++;
+                server().execute(() -> {
+                    try {
+                        job.accept(server().overworld());
+                    } catch (RuntimeException e) {
+                        ProjectNemesis.LOGGER.error("[Photo] server job {}", name, e);
+                        MC.execute(() -> result(false, "Server job " + name + ": " + e));
+                    } finally {
+                        runningJobs--;
+                    }
+                });
                 return false;
             }
             return runningJobs == 0;
         });
-        pause(20);
-    }
-
-    private static void onServerNow(Consumer<ServerLevel> job) {
-        runningJobs++;
-        server().execute(() -> {
-            try {
-                job.accept(server().overworld());
-            } catch (RuntimeException e) {
-                ProjectNemesis.LOGGER.error("[Photo] server job", e);
-                MC.execute(() -> result(false, "Server job: " + e));
-            } finally {
-                runningJobs--;
-            }
-        });
+        pause(12);
     }
 
     /** Waits for two finished frames, so the picture shows the current state. */
@@ -541,7 +799,7 @@ public final class PhotoClient {
         step("photo " + name, 60, () -> {
             if (age == 1) {
                 start[0] = frames;
-                MC.options.hideGui = MC.screen == null && !name.contains("tool") && !name.contains("names");
+                MC.options.hideGui = MC.screen == null && !name.contains("tool") && !name.contains("names") && !name.contains("duel");
                 if (name.contains("help")) {
                     moveMouse(helpButton().getX() + 7, helpButton().getY() + 7);
                 } else {

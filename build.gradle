@@ -53,7 +53,11 @@ minecraft {
         // Runs every test in com.projectnemesis.gametest on a real server: ./gradlew runGameTestServer
         gameTestServer {
             workingDirectory project.file('run-gametest')
-            property 'forge.enabledGameTestNamespaces', mod_id
+            // Instead of the normal tests: -Pproof fights before and after learning, -Pwild hunts through a normal world
+            property 'forge.enabledGameTestNamespaces', project.hasProperty('proof') ? "${mod_id}_proof".toString()
+                    : project.hasProperty('wild') ? "${mod_id}_wild".toString() : mod_id
+            // -Pwild=5 chooses other places in the world
+            property 'projectnemesis.places', (project.findProperty('wild') ?: '12').toString()
             mods {
                 "${mod_id}" {
                     source sourceSets.gametest
@@ -99,6 +103,11 @@ tasks.named('processResources', ProcessResources).configure {
     inputs.properties replaceProperties
     filteringCharset = 'UTF-8'
 
+    // A dedicated server only finds texts in the data folder. Without them its console would show nothing but keys.
+    from("src/main/resources/assets/${mod_id}/lang/en_us.json") {
+        into "data/${mod_id}/lang"
+    }
+
     filesMatching(['META-INF/mods.toml', 'pack.mcmeta']) {
         expand replaceProperties + [project: project]
     }
@@ -136,6 +145,9 @@ tasks.named('test', Test).configure {
 tasks.register('prepareGameTestWorld', Sync) {
     from('tools/gametest-server.properties') {
         rename { 'server.properties' }
+        if (project.hasProperty('wild')) {
+            filter { line -> line.replace('level-type=minecraft\\:flat', 'level-type=minecraft\\:normal').replace('spawn-monsters=false', 'spawn-monsters=true') }
+        }
     }
     into 'run-gametest'
 }

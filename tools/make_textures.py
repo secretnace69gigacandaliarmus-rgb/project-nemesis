@@ -1,391 +1,248 @@
-"""Paints the textures of Nemesis.
+"""Paints the default skin of Nemesis, the two items and the logo.
 
 Usage: python3 tools/make_textures.py      (needs Pillow)
 
-The position of every body part is read from NemesisModel.java, so the texture always fits the model.
-Each face of a part is drawn as text, one character per pixel:
+The skin is an ordinary player skin of 64 x 64 pixels. Each face of a body part is drawn as text, one character per
+pixel, seen from outside:
 
-    0-5  steel, dark to light        a-d  cloth        u-z  bone
-    h-l  horn                        m-q  cloak        E-I  embers, G to I also shine in the dark
-    .    transparent
+    0-5  hoodie, dark to light       a-e  skin         m-q  hair
+    A-E  jeans                       R-T  red          u-z  shoes and strings
+    W    white of the eye            K    iris         .    transparent
 """
 import pathlib
-import random
-import re
 
 from PIL import Image, ImageDraw
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-MODEL = ROOT / "src/main/java/com/projectnemesis/client/NemesisModel.java"
 ASSETS = ROOT / "src/main/resources/assets/projectnemesis"
-SIZE = (128, 64)
 
 PALETTE = {
-    "0": "#100f16", "1": "#1d1b26", "2": "#2c2a38", "3": "#403d50", "4": "#59556c", "5": "#7b768f",
-    "a": "#0b0a0f", "b": "#121016", "c": "#1a171f", "d": "#241f29",
-    "u": "#4b4338", "v": "#8a7f6a", "w": "#b3a88e", "x": "#cfc5ab", "y": "#e4dcc5", "z": "#f4efde",
-    "h": "#1b1512", "i": "#2e241d", "j": "#47392d", "k": "#665341", "l": "#8a735a",
-    "m": "#1d0a10", "n": "#2b0f18", "o": "#3d1520", "p": "#531c2a", "q": "#6b2636",
-    "E": "#2b0810", "F": "#661022", "G": "#b81c36", "H": "#ff3b46", "I": "#ffb59a",
+    "0": "#121318", "1": "#1a1c22", "2": "#23262e", "3": "#2d313b", "4": "#383d49", "5": "#474d5b",
+    "a": "#96634a", "b": "#b57d5f", "c": "#c99072", "d": "#d9a486", "e": "#e7b89c",
+    "m": "#20150f", "n": "#2d1e16", "o": "#3b291e", "p": "#4a3527", "q": "#5b4332",
+    "A": "#161d2b", "B": "#1f293c", "C": "#29364e", "D": "#344361", "E": "#415376",
+    "R": "#6d1822", "S": "#a3202f", "T": "#d43a47",
+    "u": "#55575e", "v": "#85878f", "w": "#b4b6bd", "x": "#d9dadf", "y": "#f4f4f6", "z": "#ffffff",
+    "W": "#eef0f2", "K": "#2f6f8f", "k": "#1c4358", "g": "#e8c66a", "h": "#b98f3a",
 }
-GLOW = {"F": "#1c0308", "G": "#8c1026", "H": "#ff2f3f", "I": "#ffc0a6"}
 
-NUMBER = r"(-?[\d.]+)F"
-PART = re.compile(r'addOrReplaceChild\("(\w+)", CubeListBuilder\.create\(\)\.texOffs\((\d+), (\d+)\)\.addBox\('
-                  + ", ".join([NUMBER] * 6))
-
-
-def read_parts():
-    """Name of each part -> where its six faces lie in the texture (x, y, width, height)."""
-    parts = {}
-    for match in PART.finditer(MODEL.read_text(encoding="utf-8")):
-        u, v = int(match[2]), int(match[3])
-        w, h, d = (int(float(match[i])) for i in (7, 8, 9))
-        parts[match[1]] = {
-            "top": (u + d, v, w, d), "bottom": (u + d + w, v, w, d),
-            "right": (u, v + d, d, h), "front": (u + d, v + d, w, h),
-            "left": (u + d + w, v + d, d, h), "back": (u + 2 * d + w, v + d, w, h),
-        }
-    return parts
-
-
-class Painter:
-    def __init__(self):
-        self.parts = read_parts()
-        self.color = Image.new("RGBA", SIZE)
-        self.glow = Image.new("RGBA", SIZE)
-
-    def draw(self, part, face, rows):
-        """Draws one face. Seen from outside, the first character is the top left pixel."""
-        x0, y0, w, h = self.parts[part][face]
-        rows = rows.split()
-        if len(rows) != h or any(len(row) != w for row in rows):
-            raise ValueError(f"{part}.{face} must be {w} x {h}, got {[len(r) for r in rows]} x {len(rows)}")
-        for y, row in enumerate(rows):
-            for x, char in enumerate(row):
-                if char == ".":
-                    continue
-                self.color.putpixel((x0 + x, y0 + y), rgba(PALETTE[char]))
-                if char in GLOW:
-                    self.glow.putpixel((x0 + x, y0 + y), rgba(GLOW[char]))
-
-    def fill(self, part, face, char, wear=0.0, seed=0):
-        """Plain surface: lighter towards the top edge, darker at the bottom, with a few worn pixels."""
-        x0, y0, w, h = self.parts[part][face]
-        ramp = next(r for r in ("012345", "abcd", "uvwxyz", "hijkl", "mnopq") if char in r)
-        base = ramp.index(char)
-        rng = random.Random(f"{part}{face}{seed}")
-        rows = []
-        for y in range(h):
-            row = ""
-            for _ in range(w):
-                step = base + (y == 0) - (y == h - 1)
-                if rng.random() < wear:
-                    step += rng.choice((-1, 1))
-                row += ramp[max(0, min(len(ramp) - 1, step))]
-            rows.append(row)
-        self.draw(part, face, " ".join(rows))
+# Where the six faces of every part lie in a skin: name -> x, y, width, height, depth
+PARTS = {
+    "head": (0, 0, 8, 8, 8), "hat": (32, 0, 8, 8, 8),
+    "body": (16, 16, 8, 12, 4), "jacket": (16, 32, 8, 12, 4),
+    "right_arm": (40, 16, 4, 12, 4), "right_sleeve": (40, 32, 4, 12, 4),
+    "left_arm": (32, 48, 4, 12, 4), "left_sleeve": (48, 48, 4, 12, 4),
+    "right_leg": (0, 16, 4, 12, 4), "right_pants": (0, 32, 4, 12, 4),
+    "left_leg": (16, 48, 4, 12, 4), "left_pants": (0, 48, 4, 12, 4),
+}
 
 
 def rgba(hex_color):
     return tuple(int(hex_color[i:i + 2], 16) for i in (1, 3, 5)) + (255,)
 
 
-def paint(p):
-    paint_head(p)
-    paint_body(p)
-    paint_arms(p)
-    paint_legs(p)
+def area(part, face):
+    x, y, w, h, d = PARTS[part]
+    return {
+        "top": (x + d, y, w, d), "bottom": (x + d + w, y, w, d),
+        "right": (x, y + d, d, h), "front": (x + d, y + d, w, h),
+        "left": (x + d + w, y + d, d, h), "back": (x + 2 * d + w, y + d, w, h),
+    }[face]
 
 
-def paint_head(p):
-    for face in ("top", "bottom", "left", "right", "back"):
-        p.fill("head", face, "b", 0.15)
-    # Only the three columns on the left stay visible, the rest lies behind the mask.
-    p.draw("head", "front", """
-        00000000
-        aab00000
-        abb00000
-        aaa00000
-        aGH00000
-        aEF00000
-        aab00000
-        abb00000""")
-    p.draw("mask", "front", """
-        .wyxw
-        wyzxw
-        wyyuv
-        vuIuw
-        wuIuv
-        wvHvv
-        xyxwu
-        .wvv.""")
-    p.draw("mask", "left", "v w v u v u v .")
-    p.draw("mask", "right", ". w x w w v w .")
-    p.draw("mask", "top", ".yyxw")
-    p.draw("mask", "bottom", ".vuu.")
-    p.draw("mask", "back", "uuuuu " * 8)
+def draw(image, part, face, rows):
+    x0, y0, w, h = area(part, face)
+    rows = rows.split()
+    if len(rows) != h or any(len(row) != w for row in rows):
+        raise ValueError(f"{part}.{face} must be {w} x {h}, got {[len(r) for r in rows]} x {len(rows)}")
+    for y, row in enumerate(rows):
+        for x, char in enumerate(row):
+            if char != ".":
+                image.putpixel((x0 + x, y0 + y), rgba(PALETTE[char]))
 
-    # The helm is open at the front and has a ridge from the forehead to the neck.
-    p.draw("hat", "front", """
+
+def paint_head(skin):
+    draw(skin, "head", "front", """
+        nopqqpon
+        opqpopqo
+        opddcdpo
+        ncdeedcn
+        bWKddKWb
+        cdddcddc
+        bcdbbdcb
+        abccccba""")
+    draw(skin, "head", "right", """
+        mnoopqpo
+        mnoppqqp
+        mnoopopo
+        mnnopodc
+        mnnobcdc
+        mnnbaccc
+        .mnbbccb
+        .aabbbba""".replace(".", "a"))
+    draw(skin, "head", "left", """
+        opqpoonm
+        pqqpponm
+        opopoonm
+        cdoponnm
+        cdcbonnm
+        cccabnnm
+        bccbbnma
+        abbbbaaa""")
+    draw(skin, "head", "back", """
+        noppqpon
+        nopqqpon
+        moppppom
+        mnopponm
+        mnnoonnm
+        mmnnnnmm
+        ammnnmma
+        abbbbbba""")
+    draw(skin, "head", "top", """
+        noooooon
+        nopppppo
+        opqppqpo
+        oppqqppo
+        opqpqqpo
+        oppqpppo
+        opqqpqpo
+        nopqqpon""")
+    draw(skin, "head", "bottom", "abbbbbba " + "bccccccb " * 6 + "abbbbbba")
+
+    # The hood of his hoodie, open at the front
+    draw(skin, "hat", "front", """
         23455432
-        3.23323.
-        2......1
-        2......1
+        3......3
+        2......2
+        2......2
         1......1
         1......1
-        1.......
-        2.......""")
-    p.draw("hat", "top", """
-        12345321
-        12344321
-        22344322
-        12044321
-        22104322
-        12340321
-        22344322
-        23455432""")
-    p.draw("hat", "back", """
-        12344321
-        12344321
-        12233221
-        11233211
-        12344321
-        01122110
+        1......1
+        12....21""")
+    draw(skin, "hat", "right", """
+        23344455
+        22333445
+        12233344
+        12223334
+        11222333
+        11222333
+        11122233
+        01112222""")
+    draw(skin, "hat", "left", """
+        55444332
+        54433322
+        44333221
+        43332221
+        33322211
+        33322211
+        33222111
+        22221110""")
+    draw(skin, "hat", "back", """
+        23344332
+        23344332
         12333321
-        .122221.""")
-    p.draw("hat", "right", """
-        22223334
-        12222233
-        11210223
-        11201022
-        11210222
-        01122122
-        01112211
-        .0111...""")
-    p.draw("hat", "left", """
-        43332222
-        33222221
-        32201211
-        22010211
-        22201211
-        22122110
-        11221110
-        ...1110.""")
-
-    p.draw("horn", "top", "jk jk ij hi")
-    p.draw("horn", "bottom", "hi hi hh hh")
-    p.draw("horn", "left", "jkjk hiji")
-    p.draw("horn", "right", "kjkj ijih")
-    p.fill("horn", "front", "h")
-    p.fill("horn", "back", "i")
-    p.draw("horn_middle", "top", "lk kj kk jk")
-    p.draw("horn_middle", "bottom", "ij hi ij hi")
-    p.draw("horn_middle", "left", "kjkl jijk")
-    p.draw("horn_middle", "right", "lkjk kjij")
-    p.fill("horn_middle", "front", "i")
-    p.fill("horn_middle", "back", "j")
-    p.draw("horn_tip", "top", "w l l k")
-    p.draw("horn_tip", "bottom", "l k k j")
-    p.draw("horn_tip", "left", "kllw")
-    p.draw("horn_tip", "right", "wllk")
-    p.draw("horn_tip", "front", "j")
-    p.draw("horn_tip", "back", "x")
-    # Broken off, so the lighter inside shows at the end.
-    p.draw("horn_stump", "top", "wk jk ij")
-    p.draw("horn_stump", "bottom", "iw hi hh")
-    p.draw("horn_stump", "left", "jkw hi.")
-    p.draw("horn_stump", "right", "wkj xih")
-    p.fill("horn_stump", "front", "h")
-    p.draw("horn_stump", "back", "xw .v")
-
-
-def paint_body(p):
-    for face in ("top", "bottom", "left", "right", "back"):
-        p.fill("body", face, "b", 0.1)
-    p.draw("body", "front", """
-        abbaabba
-        bccbbccb
-        abbaabba
-        bccbbccb
-        abbaabba
-        bccbbccb
-        abbaabba
-        cccbbccc
-        abbaabba
-        cccbbccc
-        abbaabba
-        bbbbbbbb""")
-    # The crack over his heart is an old wound that never closed.
-    p.draw("plates", "front", """
-        34511543
-        34421244
-        23322F32
-        23222G32
-        2232HH32
-        1221H121
-        111FG111
-        .12G112.
-        .21F112.
-        .122221.
-        3543w453
-        12321231""")
-    p.draw("plates", "back", """
-        23455432
-        12344321
+        12333321
         12233221
+        11222211
+        11222211
+        01111110""")
+    draw(skin, "hat", "top", """
+        22333322
+        23344332
+        23444432
+        34455443
+        34455443
+        34455443
+        44555544
+        45555554""")
+
+
+def paint_body(skin):
+    draw(skin, "body", "front", """
+        23d..d32
+        2234d432
+        22333322
+        12333321
+        12233221
+        12333321
+        12222221
+        11333311
+        12222221
+        12222221
+        01111110
+        BCDDDDCB""".replace(".", "c"))
+    draw(skin, "body", "back", """
         12344321
-        11233211
-        12344321
-        11233211
-        01233210
-        .123321.
-        .012210.
-        34544543
-        12322321""")
-    p.draw("plates", "right", """
-        3444
-        2333
-        1222
-        12.2
-        1..2
-        1..1
-        12.2
-        .11.
-        .11.
-        .22.
-        4543
-        2321""")
-    p.draw("plates", "left", """
-        4443
-        3332
-        2221
-        2.21
-        2..1
-        1..1
-        2.21
-        .11.
-        .11.
-        .22.
-        3454
-        1232""")
-    p.fill("plates", "top", "3", 0.2)
-    p.fill("plates", "bottom", "1")
+        23344332
+        22333322
+        22333322
+        12333321
+        12233221
+        12333321
+        12233221
+        11222211
+        11222211
+        01111110
+        BCDDDDCB""")
+    draw(skin, "body", "right", "1233 1233 1223 1223 1122 1122 1122 1122 1122 0112 0011 ABCC")
+    draw(skin, "body", "left", "3321 3321 3221 3221 2211 2211 2211 2211 2211 2110 1100 CCBA")
+    draw(skin, "body", "top", "23344332 34455443 34455443 23344332")
+    draw(skin, "body", "bottom", "ABBBBBBA BCCCCCCB BCCCCCCB ABBBBBBA")
 
-    p.draw("tabard", "front", """
-        nopo
-        nxwn
-        oxvo
-        nxwn
-        oxvp
-        nopn
-        .on.""")
-    p.draw("tabard", "back", "mnnm " * 6 + ".nm.")
-    for face in ("left", "right"):
-        p.draw("tabard", face, "o n n n n m .")
-    p.fill("tabard", "top", "o")
-    p.fill("tabard", "bottom", "m")
-
-    p.draw("cloak", "back", """
-        qpqqppqqpq
-        oqpopqopqp
-        noponpnopo
-        noponpnopo
-        mopomonooo
-        noponpnopo
-        mopomonopn
-        moonnonopn
-        noonnonoon""")
-    p.draw("cloak", "front", "nmmnmmnmmn " * 9)
-    p.draw("cloak", "top", "qqqqqqqqqq")
-    p.draw("cloak", "bottom", "mmmmmmmmmm")
-    p.draw("cloak", "left", "p o o o n o n n n")
-    p.draw("cloak", "right", "p o o o n o n n n")
-    # Torn unevenly: the longest strip hangs on the side of the whole horn.
-    p.draw("cloak_tail", "back", """
-        noonnonoon
-        noomnmnoon
-        nonmnmnoon
-        nonm.mnonn
-        monm.mnonm
-        .onm..mnnm
-        .nn...m.nm
-        .n....m.n.
-        ........n.
-        ..........""")
-    p.draw("cloak_tail", "front", """
-        nmmnmmnmmn
-        nmmnmmnmmn
-        nmmnmmnmmn
-        nmmnm.mnmn
-        mmmnm.mnmm
-        mnnm..mnm.
-        mn.m...nn.
-        .n.m....n.
-        .n........
-        ..........""")
-    p.draw("cloak_tail", "top", "mmmmmmmmmm")
-    p.draw("cloak_tail", "bottom", "..........")
-    p.draw("cloak_tail", "left", "n n n m m . . . . .")
-    p.draw("cloak_tail", "right", "n n n n m m m . . .")
+    # Strings, pocket and a red stripe on the outer layer
+    draw(skin, "jacket", "front", """
+        4......4
+        .x....x.
+        .w....w.
+        .v....x.
+        ......v.
+        SSSSSSSS
+        ........
+        .444444.
+        .3.22.3.
+        33222233
+        22222222
+        ........""")
+    draw(skin, "jacket", "back", """
+        34555543
+        .345543.
+        ..3443..
+        ........
+        ........
+        SSSSSSSS
+        ........
+        ........
+        ........
+        ........
+        22222222
+        ........""")
+    draw(skin, "jacket", "right", ".... .... .... .... .... RSSS .... .... .... .... 1222 ....")
+    draw(skin, "jacket", "left", ".... .... .... .... .... SSSR .... .... .... .... 2221 ....")
 
 
-def paint_arms(p):
-    wraps = "bccb abba cbbc abba bccb abba cddc bccb cddc bccb 1221 0110"
+def paint_arms(skin):
+    sleeve = "3443 3443 2333 2332 1232 1232 2332 1232 1221 0110 cddc bccb"
     for arm in ("right_arm", "left_arm"):
-        for face in ("front", "back", "left", "right"):
-            p.draw(arm, face, wraps)
-        p.fill(arm, "top", "c")
-        p.fill(arm, "bottom", "1")
-
-    plate = "3443 2332 2222 1221 .11. .... .... .... .... .... .... ...."
-    for face in ("front", "back", "left", "right"):
-        p.draw("right_sleeve", face, plate)
-    p.fill("right_sleeve", "top", "4", 0.2)
-    # Bone rings on the left forearm.
-    rings = ".... .... .... .... .... 1221 xwwv 1221 wxwv 1221 vwwx 1121"
-    for face in ("front", "back", "left", "right"):
-        p.draw("left_sleeve", face, rings)
-
-    p.draw("gauntlet", "front", "45554 23432 12321 22222 34443")
-    p.draw("gauntlet", "back", "45554 23432 12321 22222 34443")
-    p.draw("gauntlet", "right", "45554 23H32 12G21 23F32 34443")
-    p.draw("gauntlet", "left", "45554 12221 11211 12221 34443")
-    p.fill("gauntlet", "top", "2", 0.2)
-    p.fill("gauntlet", "bottom", "1", 0.2)
-
-    p.draw("pauldron", "top", "34445 23344 22334 21344 23034 34455")
-    p.draw("pauldron", "front", "44555 23344 12233 34455")
-    p.draw("pauldron", "back", "55444 44332 33221 55443")
-    p.draw("pauldron", "left", "555555 344443 233332 455554")
-    p.draw("pauldron", "right", "333333 222222 111111 222222")
-    p.fill("pauldron", "bottom", "0")
-    p.draw("pauldron_lower", "front", "1223 1233 2344")
-    p.draw("pauldron_lower", "back", "3221 3321 4432")
-    p.draw("pauldron_lower", "left", "22222 33333 45554")
-    p.draw("pauldron_lower", "right", "11111 11111 22222")
-    p.fill("pauldron_lower", "top", "1")
-    p.fill("pauldron_lower", "bottom", "0")
-    for face in ("front", "back", "left", "right"):
-        p.draw("spike_front", face, "34 12")
-        p.draw("spike_front_tip", face, "z x")
-    p.fill("spike_front", "top", "4")
-    p.draw("spike_front_tip", "top", "z")
+        for face in ("front", "back", "right", "left"):
+            draw(skin, arm, face, sleeve)
+        draw(skin, arm, "top", "2333 3444 3444 2333")
+        draw(skin, arm, "bottom", "bccb cddc cddc bccb")
+    band = ".... .... .... .... .... SSSS .... .... 2332 1221 .... ...."
+    for arm in ("right_sleeve", "left_sleeve"):
+        for face in ("front", "back", "right", "left"):
+            draw(skin, arm, face, band)
 
 
-def paint_legs(p):
-    trousers = "cddc bccb abba bccb abba bccb abba bccb abba bccb 0110 0000"
+def paint_legs(skin):
+    jeans = "CDDC CDEC BDDC BCDC BCDB BCDB BCCB BCDB BCCB ABBA xyyx uvvu"
     for leg in ("right_leg", "left_leg"):
-        for face in ("front", "back", "left", "right"):
-            p.draw(leg, face, trousers)
-        p.fill(leg, "top", "c")
-        p.fill(leg, "bottom", "0")
-    for greave in ("right_greave", "left_greave"):
-        p.draw(greave, "front", "2332 1221 .11. .... 3443 4554 2332 1221 1331 1221 2332 3443")
-        p.draw(greave, "back", "1221 .11. .... .... .... 1221 .11. .11. 1221 1111 1221 2332")
-        for face in ("left", "right"):
-            p.draw(greave, face, "2332 1221 .11. .... .22. 3443 1221 .11. 1221 1111 1221 2332")
-        p.fill(greave, "bottom", "1")
+        for face in ("front", "back", "right", "left"):
+            draw(skin, leg, face, jeans)
+        draw(skin, leg, "top", "BCCB CDDC CDDC BCCB")
+        draw(skin, leg, "bottom", "uvvu vvvv vvvv uvvu")
+    # The front of the shoes is red
+    for leg in ("right_pants", "left_pants"):
+        draw(skin, leg, "front", ".... .... .... .... .... .... .... .... .... .... STTS ....")
 
 
 def picture(rows, scale=1, background=(0, 0, 0, 0)):
@@ -400,57 +257,71 @@ def picture(rows, scale=1, background=(0, 0, 0, 0)):
     return image
 
 
-def paint_logo():
-    """The mask, large. Shown in the mod list."""
+def paint_logo(skin):
+    """His face, large. Shown in the mod list."""
+    x, y, w, h = area("head", "front")
+    hx, hy, _, _ = area("hat", "front")
+    face = skin.crop((x, y, x + w, y + h))
+    face.alpha_composite(skin.crop((hx, hy, hx + w, hy + h)))
+    logo = Image.new("RGBA", (256, 256), rgba("#0c0d11"))
+    logo.alpha_composite(face.resize((192, 192), Image.NEAREST), (32, 32))
+    return logo
+
+
+def paint_letter():
+    """A challenge: a black envelope with a red seal. Whoever opens it gets a rival."""
     return picture("""
         ................
-        ....2345555432..
-        ...234455554432.
-        ..2.a00wyyyxw.2.
-        ..2.ab0wyzzyxw1.
-        ..1.abbwyyyuww1.
-        ..1.aaauuIIuvw1.
-        ..1.GHHvuIIuwv1.
-        ..1.EFFwuIIuvv1.
-        ..1.aaawvHHvvv1.
-        ..1.abbxyyxxwu1.
-        ..0..aawyxwvvu..
-        ......0.wxwvv...
-        .........vvv....
         ................
-        ................""", scale=16, background=rgba("#0a090d"))
+        ................
+        .55555555555555.
+        .54444444444445.
+        .43444444444434.
+        .43344444444334.
+        .33334444443333.
+        .33333STTS33333.
+        .3322STTTTS2233.
+        .3222STSTTS2223.
+        .2222STTTTS2222.
+        .22222STTS22222.
+        .11111111111111.
+        ................
+        ................""")
 
 
 def paint_tool():
-    """A splinter of the mask on a handle."""
+    """A small screen that shows what goes on in his head."""
     return picture("""
-        .........vww....
-        ........wyzyw...
-        .......wyzzyxv..
-        .......xyyuxxv..
-        .......xyuIuxv..
-        .......wxuIuwu..
-        .......vxuHuwu..
-        ......kkvxuwv...
-        .....kllkvvu....
-        ....kljk.u......
-        ...klji.........
-        ..klji..........
-        .Gkji...........
-        .FGi............
-        ..E.............
+        ................
+        ..555555555555..
+        .54444444444443.
+        .54000000000043.
+        .5400TT00TT0043.
+        .540TSSTTSST043.
+        .540TSRSSRST043.
+        .5400TSRRST0043.
+        .540TSRSSRST043.
+        .5400TS00ST0043.
+        .54000000000043.
+        .54444444444443.
+        .54433vv4334443.
+        .43333333333333.
+        ..222222222222..
         ................""")
 
 
 if __name__ == "__main__":
-    painter = Painter()
-    paint(painter)
+    skin = Image.new("RGBA", (64, 64))
+    paint_head(skin)
+    paint_body(skin)
+    paint_arms(skin)
+    paint_legs(skin)
     target = ASSETS / "textures/entity"
     target.mkdir(parents=True, exist_ok=True)
-    painter.color.save(target / "nemesis.png")
-    painter.glow.save(target / "nemesis_glow.png")
+    skin.save(target / "nemesis.png")
     items = ASSETS / "textures/item"
     items.mkdir(parents=True, exist_ok=True)
     paint_tool().save(items / "nemesis_tool.png")
-    paint_logo().save(ROOT / "src/main/resources/logo.png")
-    print("Textures written for", len(painter.parts), "parts")
+    paint_letter().save(items / "nemesis_letter.png")
+    paint_logo(skin).save(ROOT / "src/main/resources/logo.png")
+    print("Textures written")

@@ -1,7 +1,11 @@
 package com.projectnemesis.networking;
 
 import com.projectnemesis.ProjectNemesis;
-import com.projectnemesis.entity.NemesisEntity;
+import com.projectnemesis.body.NemesisPlayer;
+import com.projectnemesis.customization.GearMenu;
+import com.projectnemesis.rival.Rival;
+import com.projectnemesis.rival.Rivals;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.network.NetworkDirection;
 import net.minecraftforge.network.NetworkRegistry;
@@ -9,11 +13,11 @@ import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 import javax.annotation.Nullable;
+import java.util.UUID;
 
 /** Messages between client and server. The server checks every request again, a client is never trusted. */
 public final class ModNetwork {
-    private static final String PROTOCOL = "1";
-    private static final double MAX_EDIT_DISTANCE_SQR = 64.0 * 64.0;
+    private static final String PROTOCOL = "2";
 
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             ProjectNemesis.id("main"), () -> PROTOCOL, PROTOCOL::equals, PROTOCOL::equals);
@@ -23,32 +27,47 @@ public final class ModNetwork {
 
     public static void register() {
         int id = 0;
+        CHANNEL.messageBuilder(AppearancePacket.class, id++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(AppearancePacket::encode).decoder(AppearancePacket::decode)
+                .consumerMainThread(AppearancePacket::handle).add();
         CHANNEL.messageBuilder(OpenEditorPacket.class, id++, NetworkDirection.PLAY_TO_CLIENT)
                 .encoder(OpenEditorPacket::encode).decoder(OpenEditorPacket::decode)
                 .consumerMainThread(OpenEditorPacket::handle).add();
-        CHANNEL.messageBuilder(SaveAppearancePacket.class, id++, NetworkDirection.PLAY_TO_SERVER)
-                .encoder(SaveAppearancePacket::encode).decoder(SaveAppearancePacket::decode)
-                .consumerMainThread(SaveAppearancePacket::handle).add();
+        CHANNEL.messageBuilder(SaveRivalPacket.class, id++, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(SaveRivalPacket::encode).decoder(SaveRivalPacket::decode)
+                .consumerMainThread(SaveRivalPacket::handle).add();
         CHANNEL.messageBuilder(EditorActionPacket.class, id, NetworkDirection.PLAY_TO_SERVER)
                 .encoder(EditorActionPacket::encode).decoder(EditorActionPacket::decode)
                 .consumerMainThread(EditorActionPacket::handle).add();
     }
 
     public static void sendToPlayer(ServerPlayer player, Object message) {
-        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), message);
+        if (!(player instanceof NemesisPlayer)) {
+            CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), message);
+        }
     }
 
     public static void sendToServer(Object message) {
         CHANNEL.sendToServer(message);
     }
 
-    /** The Nemesis a player wants to edit, or null if he is gone, too far away or off limits for this player. */
-    @Nullable
-    static NemesisEntity findEditable(@Nullable ServerPlayer player, int entityId) {
-        if (player != null && player.level().getEntity(entityId) instanceof NemesisEntity nemesis && nemesis.isAlive()
-                && nemesis.canBeEditedBy(player) && nemesis.distanceToSqr(player) <= MAX_EDIT_DISTANCE_SQR) {
-            return nemesis;
+    /** Name and skin of a Nemesis, for every client. */
+    public static void tellEveryone(MinecraftServer server, Rival rival) {
+        AppearancePacket packet = new AppearancePacket(rival.id(), rival.appearance());
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            sendToPlayer(player, packet);
         }
-        return null;
+    }
+
+    public static void tellAbout(ServerPlayer player) {
+        for (Rival rival : Rivals.get(player.server).all()) {
+            sendToPlayer(player, new AppearancePacket(rival.id(), rival.appearance()));
+        }
+    }
+
+    /** The Nemesis a player wants to edit, or null if he does not exist or is off limits for this player. */
+    @Nullable
+    static Rival findEditable(@Nullable ServerPlayer player, UUID id) {
+        return player != null && GearMenu.mayEdit(player) ? Rivals.get(player.server).byId(id) : null;
     }
 }

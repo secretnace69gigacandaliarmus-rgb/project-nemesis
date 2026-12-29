@@ -1,9 +1,11 @@
 # Project Nemesis
 
 A second player joins your world, and he is only there for you. He always knows where you are, he plays by the same rules as
-you, and after every fight he is harder to beat.
+you, and after every fight he is harder to beat. Call several of them, and they fight each other in teams, guard you, steal from
+each other, or try to survive whatever you send at them.
 
-For Minecraft **1.20.1** with **Forge 47**. No other mod, no account and no internet connection is needed.
+For Minecraft **1.20.1** with **Forge 47**. No other mod, no account and no internet connection is needed. If
+[Timeless and Classics Zero](https://modrinth.com/mod/timeless-and-classics-zero) is installed, he uses its guns.
 
 ![Nemesis next to a player](docs/nemesis.png)
 
@@ -21,7 +23,9 @@ For Minecraft **1.20.1** with **Forge 47**. No other mod, no account and no inte
 
 ## Install
 
-Put `projectnemesis-forge-1.20.1-1.0.0.jar` into the `mods` folder. On a server, the server and every player need it.
+Put `projectnemesis-forge-1.20.1-1.1.0.jar` into the `mods` folder and take the old one out. On a server, the server and every player
+need it. Worlds from version 1.0 go on: he keeps his level, his memory and what he knows about you. Only what he has practiced
+does not fit into his larger brain, so he practices it again by himself.
 
 ## Call him
 
@@ -49,6 +53,79 @@ operator rights.
 
 Right-click a mob or a boss with the tool and he goes after it.
 
+## The Commander
+
+![The screen of the Commander](docs/commander.png)
+
+One tool for everything that several of them can do together. Take it from the creative tab, or craft it (Challenge for Nemesis, compass,
+red dye and blue dye, in any order). It needs creative mode or operator rights. Right-click into the air, or press **N**, and its screen
+opens:
+
+- **Nemesis**: everybody one by one. Give an order, put him into a team, call him here, switch him off, edit him, send him away.
+- **Teams**: up to 8 teams with a color, a name, gear (their own, the same as you have, iron, diamond, netherite or guns), a base, and
+  members. Players can be members as well.
+- **Games**: games with rules, points, a clock and a winner.
+- **Everybody: on / off**: the switch at the top right.
+
+The most important things also work with a click:
+
+| Click with the Commander | What happens |
+|---|---|
+| Right-click a mob or a boss | All of them attack it together |
+| Right-click a player | They become his bodyguards |
+| Sneak and right-click a player | They hunt him |
+| Right-click a Nemesis | Opens his page |
+| Sneak and right-click a Nemesis | Switches him off or on |
+| Sneak and right-click a block | Makes it a treasure, or an ordinary block again |
+
+Whom the clicks are meant for is whoever you have selected in the screen: everybody, one team or a single one.
+
+### Orders
+
+| Order | What they do |
+|---|---|
+| Hunt players | Go after a player, or after whoever is closest. In multiplayer your friends are not safe either. This is what they do without an order. |
+| Fight each other | Every team against every other. Whoever has no team fights against everybody. |
+| All against one | One mob, boss or player for all of them. When it is dead, they go on with what they did before. |
+| Bodyguards | Stay with a player and fight whatever attacks him, also another Nemesis. They use doors and do not break into your house. |
+| Protect a treasure | Keep everybody else away from it, and bring it back if it was stolen |
+| Steal a treasure | Get it and bring it to their base. Without a base they run away with it. |
+| Survive | Stay alive: fight together if they are strong enough, run if not |
+| Do nothing special | Walk around and only defend themselves |
+
+Players in creative or spectator mode are left alone, so you can watch.
+
+### Treasures
+
+Any block can be a treasure, also a chest with everything in it. A thief needs three seconds, then he carries it over his head and glows,
+so everybody sees who has it. If he dies, it lies on the ground: thieves pick it up again, guards bring it back by touching it. It
+cannot get lost, not even in an explosion. You can steal and guard as well.
+
+### Games
+
+| Game | Who wins |
+|---|---|
+| Team battle | The team with the most kills |
+| Everybody for himself | The one with the most kills |
+| Treasure | One team guards, the others steal. If two teams have a treasure each, both do both. |
+| Survival | Who stays alive longest: against waves of monsters, waves of any mob you like (also from other mods), or whatever is dangerous in your world |
+
+Everybody starts healthy and with new gear, the dead ones come back after six seconds if you want that. Afterwards all of them do again
+what they did before.
+
+**With other mods:** order *Survive* or start a survival game without waves, then let the disaster loose. They do not know any other mod by
+name. They judge monsters by their strength, stay away from places where something has hurt them, and run from large things that
+move without being alive, from rising water and from spreading lava. If something huge is too fast and too wide to get out of its way,
+or if it comes from the sky like hail and meteors, they dig a hole, close it above their heads, and come out again when it is over.
+
+## Guns
+
+With **Timeless and Classics Zero** they aim, shoot, reload and take cover. If you carry a gun, a Nemesis who hunts you brings the same
+one. For a whole team choose the gear *Guns*, then everybody gets a random one. They use the rules of the gun mod: magazines, recoil and
+spread count for them as well, guns of gun packs work, and nobody shoots his own team.
+
+Tested with the versions 1.1.4, 1.1.6, 1.1.7 and 1.2.0 of the gun mod.
+
 ## Commands
 
 Operators only. Without a name, the first Nemesis is meant.
@@ -64,6 +141,11 @@ Operators only. Without a name, the first Nemesis is meant.
 | `/nemesis hunt <target>` | sets him on a player, a mob or a boss |
 | `/nemesis dream` | practice now against everybody he knows |
 | `/nemesis summon`, `dismiss`, `forget` | call him, send him away, erase him |
+| `/nemesis off`, `/nemesis on` | switches everybody off or on. Nobody is deleted: they stand still, and nothing can happen to them. With a name or a team only those, for example `/nemesis off red` |
+| `/nemesis order <who> <order> [target]` | an order for `all`, a team or a single one, for example `/nemesis order all battle` or `/nemesis order red guard Alex` |
+| `/nemesis team list`, `new`, `split <number>`, `remove`, `base`, `join`, `leave` | teams |
+| `/nemesis game start <game> [minutes]`, `stop` | games |
+| `/nemesis menu` | opens the screen of the Commander |
 | `/nemesis reload` | saves everything he has learned and reports the current settings |
 
 ## Settings
@@ -78,32 +160,44 @@ Operators only. Without a name, the first Nemesis is meant.
 | `minSeconds`, `maxSeconds` | how long he is gone after his death |
 | `dreamDecisions`, `dreamCpuShare` | how long he practices and how much of the processor he may use |
 | `loadedChunks` | how much land he keeps loaded around him |
+| `mostAtOnce` | how many of them can be in a world at the same time, 16 |
+| `commanderForEveryone` | whether players in survival mode may use the Commander |
+| `guardsCatchUp` | whether bodyguards who were left behind appear next to you, like wolves do |
+| `treasureDistance` | how far away a treasure counts as stolen if the thief has no base, 60 blocks |
 
 ## Does he really find you, and does he really learn?
 
 Measured in the real game, on GitHub, with every push:
 
 - **Hunting:** 42 players were hidden in a normal world, about 150 blocks away: on the surface, in closed rooms under the ground and the sea,
-  and on towers. He found all of them, after 56 seconds on average.
+  and on towers. He found 41 of them, after 54 seconds on average. On the way to the last one he fell off a mountain.
 - **Learning:** he and the players had iron gear, and his reaction time was held at level 1, so only what he learned makes the
   difference. Against the shield he had an axe from the beginning.
 
-| Opponent | Fights won before | After practicing once |
-|---|---|---|
-| Very good player, fast and precise | 49 of 120 | **74 of 120** |
-| Ravager | 1 of 90 | **61 of 90** |
-| Iron golem | 85 of 90 | 90 of 90 |
-| Player behind a shield | 120 of 120 | 120 of 120 |
-| Player who goes for critical hits | 104 of 120 | 107 of 120 |
+| Opponent | Fights won before | After practicing once | After practicing twice |
+|---|---|---|---|
+| Ravager | 0 of 90 | 15 of 90 | **45 of 90** |
+| Iron golem | 77 of 90 | 89 of 90 | 90 of 90 |
+| Very good player, fast and precise | 87 of 120 | 93 of 120 | |
+| Player behind a shield | 120 of 120 | 120 of 120 | |
+| Player who goes for critical hits | 112 of 120 | 107 of 120 | |
 
-These are three test runs added up. They differ, because he never practices the same way twice: against the ravager he won 11, 20 and
-30 of 30 fights after practicing. The players in this table are programs. How he does against you is something only you can find out.
+These are three test runs added up. Between two practices he fights again and finds out more, for example that a ravager roars at whoever
+blocks its bite. The players in this table are programs, and his instinct already beats most of them: version 1.0 won 49 of 120 fights
+against the very good one before it practiced. There is not much left to learn from them, a practice that does not clearly help is
+forgotten, and small differences are luck. How he does against you is something only you can find out.
 
 ## Good to know
 
 - He does not mine for diamonds or craft. His gear is a copy of yours, what you give him, or something better he finds on the ground.
 - He does not use ender pearls, boats or elytra.
-- In creative mode you cannot be hurt, so he only comes and watches you.
+- In creative mode you cannot be hurt, so he leaves you alone and does what he was told, or takes a walk.
+- When two of them fight each other, none of them can hold up his shield for more than one and a half seconds if nothing hits it.
+  Otherwise they would circle around each other forever. Against you and against monsters he may hold it as long as you may.
+- A monster that is far too strong for his gear is not beaten after practicing once. He gets closer with every fight, and better gear or
+  a friend helps him as much as it helps you.
+- Every Nemesis thinks like a player, so many of them need a fast computer. Sixteen in one fight cost the test server 5 to 8 of the 50
+  milliseconds it has for every tick.
 - He leaves with the last player and goes on where he was when somebody joins.
 - The first fight is his instinct. He gets better after it, and how much depends on how you fight.
 
@@ -121,6 +215,9 @@ Java 17 is needed, Gradle downloads the rest.
 | `./gradlew runGameTestServer -Pproof` | fights before and after learning, takes about half an hour |
 | `./gradlew runGameTestServer -Pwild=12` | hunts through a normal world. Another number chooses other places. |
 | `./gradlew runPhotoClient` | plays against him in the real client, screenshots in `run-photo` |
+| `./gradlew runGameTestServer -Pmeasure` | repeats a few situations many times and writes down what happens |
 | `tools/server-test.sh build/libs/*.jar` | tests the finished jar on a real Forge server |
+| `tools/gun-test.sh` | tests it together with the real gun mod, see the first lines of the file |
+| `tools/survival-test.sh` | tests how they survive the disasters of other mods, see the first lines of the file |
 
-GitHub does all of this for every push. The jar and the screenshots end up on the branch `test-results`.
+GitHub does all of this for every push, except the measuring. The jar and the screenshots end up on the branch `test-results`.

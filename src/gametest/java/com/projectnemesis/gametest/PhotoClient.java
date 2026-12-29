@@ -7,6 +7,7 @@ import com.projectnemesis.body.NemesisPlayer;
 import com.projectnemesis.client.RivalSkins;
 import com.projectnemesis.client.SkinLoader;
 import com.projectnemesis.client.screen.BrainScreen;
+import com.projectnemesis.client.screen.CommanderScreen;
 import com.projectnemesis.client.screen.GearScreen;
 import com.projectnemesis.client.screen.NemesisEditorScreen;
 import com.projectnemesis.brain.plan.Personality;
@@ -17,10 +18,19 @@ import com.projectnemesis.registry.ModItems;
 import com.projectnemesis.rival.Rival;
 import com.projectnemesis.rival.Rivals;
 import com.projectnemesis.rival.StarterGear;
+import com.projectnemesis.squad.Duty;
+import com.projectnemesis.squad.Group;
+import com.projectnemesis.squad.Loadout;
+import com.projectnemesis.squad.Match;
+import com.projectnemesis.squad.Order;
+import com.projectnemesis.squad.Squad;
+import com.projectnemesis.squad.Squads;
+import com.projectnemesis.squad.Treasure;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
 import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.events.GuiEventListener;
@@ -29,6 +39,7 @@ import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
@@ -129,11 +140,13 @@ public final class PhotoClient {
         duel();
         editor();
         death();
+        commander();
         pause(10);
     }
 
     private static void look() {
         act("skin files", () -> {
+            Arena.settingsInMemory();
             copySkin("wide/steve");
             copySkin("slim/alex");
         });
@@ -440,10 +453,215 @@ public final class PhotoClient {
         photo("23_he_dies_with_names");
         step("he has left", 20, () -> nemesisOnServer() == null && nemesisOnClient() == null);
         step("he returns", 40, () -> nemesisOnServer() != null && nemesisOnClient() != null);
-        step("he comes closer", 40, () -> nemesisOnClient().distanceTo(MC.player) < 9.0F);
+        onServer("the player is in creative mode, so he does not come by himself", level -> {
+            Vec3 place = player().position().add(player().getLookAngle().multiply(1.0, 0.0, 1.0).normalize().scale(4.0));
+            Rivals.get(level.getServer()).call(rival(), level, new Vec3(place.x, GROUND, place.z));
+        });
+        step("he is close", 20, () -> nemesisOnClient() != null && nemesisOnClient().distanceTo(MC.player) < 9.0F);
         act("look at him", () -> lookAt(nemesisOnClient().getEyePosition()));
         photo("24_he_is_back_with_names");
         onServer("clean up", PhotoClient::clear);
+    }
+
+    // ------------------------------------------------------------------ The commander tool
+
+    private static Squads squads() {
+        return Squads.get(server());
+    }
+
+    /** Presses a button of the commander screen by its text. */
+    private static void pressTool(String key) {
+        pressButton(Component.translatable("gui.projectnemesis.commander." + key));
+    }
+
+    private static void pressButton(Component label) {
+        MC.screen.children().stream().filter(child -> child instanceof Button button && button.getMessage().equals(label))
+                .map(Button.class::cast).findFirst().orElseThrow(() -> new IllegalStateException("No button " + label.getString())).onPress();
+    }
+
+    /** Clicks a row of the first or second list of the screen. */
+    private static void clickRow(int list, int row, int rowHeight) {
+        AbstractWidget rows = MC.screen.children().stream().filter(child -> child.getClass().getSimpleName().equals("RowList")).map(AbstractWidget.class::cast)
+                .skip(list).findFirst().orElseThrow();
+        rows.mouseClicked(rows.getX() + 12, rows.getY() + 6 + row * rowHeight, 0);
+    }
+
+    private static void openTool() {
+        act("use the tool", () -> {
+            MC.options.setCameraType(CameraType.FIRST_PERSON);
+            MC.setCameraEntity(MC.player);
+            MC.setScreen(null);
+            MC.player.getInventory().selected = 0;
+            MC.gameMode.useItem(MC.player, InteractionHand.MAIN_HAND);
+        });
+        step("the tool opens", 20, () -> MC.screen instanceof CommanderScreen);
+        pause(12);
+    }
+
+    private static void language(String code) {
+        act("language " + code, () -> {
+            MC.setScreen(null);
+            MC.getLanguageManager().setSelected(code);
+            MC.options.languageCode = code;
+            MC.reloadResourcePacks();
+        });
+        pause(5);
+        step("texts loaded", 120, () -> MC.getOverlay() == null);
+        pause(20);
+    }
+
+    /** Every page of the screen. */
+    private static void pages(String prefix) {
+        openTool();
+        act("first page", () -> pressIfThere("page.nemesis"));
+        pause(12);
+        act("labels of the first page", PhotoClient::checkLabels);
+        photo(prefix + "_1_nemesis");
+        act("teams", () -> pressTool("page.teams"));
+        pause(12);
+        act("choose the first team", () -> clickRow(0, 1, 24));
+        pause(12);
+        act("labels of the teams", PhotoClient::checkLabels);
+        photo(prefix + "_2_teams");
+        act("orders", () -> pressTool("order"));
+        pause(12);
+        act("labels of the orders", PhotoClient::checkLabels);
+        photo(prefix + "_3_orders");
+        act("choose bodyguards", () -> pressButton(Component.translatable(Duty.GUARD.key())));
+        pause(12);
+        photo(prefix + "_4_bodyguards");
+        act("back", () -> pressTool("back"));
+        act("games", () -> pressTool("page.games"));
+        pause(12);
+        act("labels of the games", PhotoClient::checkLabels);
+        photo(prefix + "_5_games");
+        act("treasure game", () -> pressButton(Component.translatable(Match.Mode.TREASURE.key())));
+        pause(12);
+        photo(prefix + "_6_treasure");
+        act("survival game", () -> pressButton(Component.translatable(Match.Mode.SURVIVAL.key())));
+        pause(12);
+        act("labels of the survival game", PhotoClient::checkLabels);
+        photo(prefix + "_7_survival");
+        act("team game", () -> pressButton(Component.translatable(Match.Mode.TEAMS.key())));
+        pause(5);
+    }
+
+    private static void pressIfThere(String key) {
+        Component label = Component.translatable("gui.projectnemesis.commander." + key);
+        MC.screen.children().stream().filter(child -> child instanceof Button button && button.active && button.getMessage().equals(label))
+                .map(Button.class::cast).findFirst().ifPresent(Button::onPress);
+    }
+
+    /** The commander tool: its screen, teams that fight, bodyguards, a treasure on its way, and a game. */
+    private static void commander() {
+        onServer("six of them", level -> {
+            clear(level);
+            NemesisConfig.HUNTING.set(true);
+            NemesisConfig.LEARNING.set(false);
+            NemesisConfig.CHAT.set(false);
+            NemesisConfig.MIN_RETURN.set(600);
+            ServerPlayer player = player();
+            player.setGameMode(GameType.CREATIVE);
+            player.getInventory().clearContent();
+            player.getInventory().setItem(0, new ItemStack(ModItems.COMMANDER.get()));
+            player.teleportTo(level, 0.5, GROUND, -4.5, 0.0F, 5.0F);
+            String[] names = {"Varok", "Mira", "Odin", "Luna", "Rex", "Nova"};
+            for (int i = 0; i < names.length; i++) {
+                statue(level, i * 2.2 - 5.0, 4.0, new Appearance(names[i], "", true, i % 3 == 0 ? "file:steve.png" : i % 3 == 1 ? "file:alex.png" : "", Appearance.Arms.AUTO));
+            }
+            level.setBlockAndUpdate(new BlockPos(7, GROUND, 9), Blocks.CHEST.defaultBlockState());
+            level.setBlockAndUpdate(new BlockPos(-8, GROUND, 9), Blocks.GOLD_BLOCK.defaultBlockState());
+        });
+        step("all six are here", 30, () -> MC.level.players().size() == 7);
+        act("tool in the hand", () -> MC.player.getInventory().selected = 0);
+        photo("25_commander_tool_with_names");
+        openTool();
+        act("teams", () -> pressTool("page.teams"));
+        pause(12);
+        act("two teams", () -> pressTool("split"));
+        step("the server has two teams", 20, () -> squads().all().size() == 2 && bodies().stream().allMatch(body -> body.rival().squad() != 0));
+        onServer("treasures", level -> {
+            Squad red = squads().all().get(0);
+            squads().treasures().mark(level, new BlockPos(7, GROUND, 9), player(), squads().all().get(1));
+            squads().treasures().mark(level, new BlockPos(-8, GROUND, 9), player(), null);
+            squads().base(red, GlobalPos.of(level.dimension(), new BlockPos(-6, GROUND, 14)));
+        });
+        pages("26_en");
+        language("de_de");
+        pages("27_de");
+        language("en_us");
+
+        act("nothing open", () -> MC.setScreen(null));
+        onServer("iron for everybody, and they fight each other", level -> {
+            squads().equip(Group.ALL, Loadout.IRON, null);
+            squads().command(Group.ALL, Order.of(Duty.BATTLE));
+        });
+        spectator(new Vec3(0.5, GROUND + 3.2, -3.5), new Vec3(0.5, GROUND + 0.8, 4.5));
+        step("they fight", 20, () -> bodies().stream().filter(body -> body.nemesisBrain().isFighting()).count() >= 4);
+        pause(45);
+        photo("30_team_battle_names");
+        act("they leave the player alone", () -> result(bodies().stream().noneMatch(body -> body.nemesisBrain().prey() == player()), "Nobody runs after a player in creative mode"));
+
+        onServer("bodyguards", level -> {
+            Rivals.get(level.getServer()).all().forEach(rival -> Rivals.get(level.getServer()).dismiss(rival));
+            player().teleportTo(level, 0.5, GROUND, 0.5, 0.0F, 0.0F);
+            for (int i = 0; i < 4; i++) {
+                Rivals.get(level.getServer()).call(Rivals.get(level.getServer()).all().get(i), level, new Vec3(i * 2 - 3, GROUND, -4.0));
+            }
+            squads().command(Group.ALL, Order.about(Duty.GUARD, player()));
+        });
+        act("look at them", () -> {
+            MC.setCameraEntity(MC.player);
+            MC.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+            MC.player.setXRot(8.0F);
+        });
+        step("they stand around the player", 30, () -> bodies().size() == 4 && bodies().stream().allMatch(body -> body.distanceTo(player()) < 7.0F));
+        pause(40);
+        photo("31_bodyguards_names");
+
+        onServer("a thief", level -> {
+            Squads squads = squads();
+            squads.wake(Group.of(squads.all().get(1)), false);
+            squads.command(Group.of(squads.all().get(0)), Order.about(Duty.STEAL, squads.treasures().all().get(0).id(), "Chest"));
+            squads.rivals().bodies().forEach(body -> {
+                if (body.rival().squad() == squads.all().get(0).id()) {
+                    body.teleportTo(level, 5.5, GROUND, 4.5, 0.0F, 0.0F);
+                }
+            });
+        });
+        act("watch the chest", () -> MC.options.setCameraType(CameraType.FIRST_PERSON));
+        spectator(new Vec3(1.5, GROUND + 2.0, 6.5), new Vec3(5.5, GROUND + 1.4, 10.0));
+        step("somebody has it", 40, () -> squads().treasures().all().get(0).state() == Treasure.State.CARRIED);
+        pause(3);
+        photo("32_treasure_on_the_way_names");
+        step("it is stolen", 40, () -> squads().treasures().all().get(0).state() == Treasure.State.HOME);
+        act("it has a new home", () -> result(squads().treasures().all().get(0).squad() == squads().all().get(0).id(), "The treasure belongs to the thieves now"));
+
+        onServer("all off", level -> {
+            squads().command(Group.ALL, Order.HUNT);
+            squads().wake(Group.ALL, false);
+            player().teleportTo(level, 0.5, GROUND, 0.5, 0.0F, 0.0F);
+            int[] i = {0};
+            bodies().forEach(body -> body.teleportTo(level, i[0]++ * 2.0 - 2.5, GROUND, 5.5, 180.0F, 0.0F));
+        });
+        act("back to the player", () -> MC.setCameraEntity(MC.player));
+        pause(40);
+        photo("33_switched_off_names");
+        onServer("a game", level -> {
+            squads().wake(Group.ALL, true);
+            Component problem = Match.start(squads(), new Match.Rules(Match.Mode.TEAMS, 5, 3, true, Group.ALL, "", false), player());
+            MC.execute(() -> result(problem == null, "The game starts"));
+        });
+        step("countdown", 20, () -> squads().match() != null && !squads().match().started());
+        pause(42);
+        photo("34_countdown_names");
+        step("it has started", 20, () -> squads().match() != null && squads().match().started());
+        pause(80);
+        photo("35_game_names");
+        onServer("the end", level -> {
+            squads().stopMatch();
+            clear(level);
+        });
     }
 
     /** Looks at the scene from outside. Only the picture changes, the player stays where he is. */

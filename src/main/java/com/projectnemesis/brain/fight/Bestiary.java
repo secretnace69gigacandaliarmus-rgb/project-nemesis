@@ -201,6 +201,102 @@ public final class Bestiary {
         }
     }
 
+    /** Gives somebody a gun instead of a bow: anything from a pistol to a rocket launcher, with the values such guns have in the gun mod. */
+    public static void arm(Kit kit, Random random) {
+        Gun g = kit.gun;
+        g.set(new Gun());
+        int magazines = 1 + random.nextInt(6);
+        switch (random.nextInt(20)) {
+            case 0, 1, 2, 3 -> {                    // pistols
+                gun(g, random, 5, 15, 3, 9, 7, 20, 28, 50, 1.5, 4.0, 0.05, 0.2, 14, 20);
+                g.range = between(random, 12, 25);
+                g.far = between(random, 0.5, 0.8);
+                g.draw = between(random, 6, 11);
+                g.sprint = between(random, 1, 2);
+                g.weight = 0.02F;
+                g.slow = between(random, 0.0, 0.1);
+                g.kick = between(random, 0.3, 1.5);
+            }
+            case 4, 5, 6 -> {                       // submachine guns
+                gun(g, random, 6, 10, 1, 2, 20, 50, 34, 60, 3.0, 4.5, 0.14, 0.22, 17, 35);
+                g.range = between(random, 14, 30);
+                g.far = between(random, 0.5, 0.75);
+                g.slow = between(random, 0.1, 0.2);
+                g.kick = between(random, 0.2, 0.7);
+            }
+            case 7, 8, 9, 10, 11, 12 -> {           // rifles
+                gun(g, random, 7, 14, 1.25, 3.5, 20, 32, 38, 62, 3.7, 6.0, 0.08, 0.18, 24, 37);
+                g.range = between(random, 20, 48);
+                g.pierce = between(random, 0.1, 0.5);
+                g.kick = between(random, 0.35, 1.5);
+            }
+            case 13, 14 -> {                        // semi-automatic rifles
+                gun(g, random, 10, 20, 2.5, 7, 5, 15, 34, 60, 3.0, 7.0, 0.05, 0.12, 25, 45);
+                g.range = between(random, 36, 72);
+                g.pierce = between(random, 0.2, 0.5);
+                g.head = between(random, 1.5, 2.0);
+                g.slow = between(random, 0.15, 0.5);
+                g.kick = between(random, 0.7, 2.1);
+            }
+            case 15, 16 -> {                        // sniper rifles
+                gun(g, random, 24, 75, 18, 40, 1, 10, 45, 100, 5.0, 7.0, 0.035, 0.2, 23, 58);
+                g.range = between(random, 40, 96);
+                g.pierce = between(random, 0.25, 0.75);
+                g.head = between(random, 1.5, 2.5);
+                g.zoom = between(random, 4, 8);
+                g.draw = between(random, 7, 25);
+                g.slow = between(random, 0.3, 0.65);
+                g.weight = between(random, 0.05, 0.2);
+                g.kick = between(random, 3.0, 6.0);
+            }
+            case 17, 18 -> {                        // shotguns
+                gun(g, random, 30, 48, 4, 14, 2, 8, 35, 90, 2.9, 4.5, 1.8, 4.0, 13, 19);
+                g.pellets = 8 + random.nextInt(9);
+                g.pierce = between(random, 0.0, 0.33);
+                g.range = between(random, 5, 24);
+                g.far = between(random, 0.5, 0.85);
+                g.head = 1.3F;
+                g.slow = between(random, 0.0, 0.2);
+                g.kick = between(random, 0.5, 5.0);
+            }
+            default -> {                            // machine guns, now and then a launcher
+                if (random.nextInt(3) > 0) {
+                    gun(g, random, 7, 13, 1.0, 2.0, 40, 75, 60, 180, 4.0, 6.5, 0.15, 0.8, 28, 35);
+                    g.weight = between(random, 0.07, 0.23);
+                    g.slow = between(random, 0.2, 0.5);
+                    g.draw = between(random, 14, 28);
+                    g.pierce = between(random, 0.3, 0.5);
+                } else {
+                    gun(g, random, 10, 20, 8, 8, 1, 1, 55, 70, 1.5, 4.0, 0.2, 0.25, 6, 8);
+                    g.blast = between(random, 40, 120);
+                    g.blastRadius = between(random, 3, 6);
+                    g.draw = between(random, 15, 24);
+                    g.head = 1.0F;
+                }
+            }
+        }
+        kit.bullets = g.magazine * magazines;
+        kit.shotDamage = 0.0F;
+        kit.arrows = 0;
+    }
+
+    private static void gun(Gun g, Random random, double weak, double strong, double quick, double lazy, int few, int many,
+                            double shortReload, double longReload, double steady, double wild, double exact, double rough, double slow, double fast) {
+        g.damage = between(random, weak, strong);
+        // Strong bullets come more slowly
+        double share = (g.damage - weak) / Math.max(1.0E-3, strong - weak);
+        g.interval = (float) (quick + (lazy - quick) * clamp(share * 0.7 + random.nextDouble() * 0.3));
+        g.magazine = few + random.nextInt(many - few + 1);
+        g.reload = Math.round(between(random, shortReload, longReload));
+        g.hip = between(random, steady, wild);
+        g.aimed = between(random, exact, rough);
+        g.speed = between(random, slow, fast);
+        g.zoom = between(random, 3, 5);
+        g.draw = between(random, 6, 15);
+        g.sprint = between(random, 3, 5);
+        g.weight = 0.05F;
+    }
+
     private static double clamp(double value) {
         return Math.max(0.0, Math.min(1.0, value));
     }

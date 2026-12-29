@@ -23,22 +23,25 @@ import java.util.zip.CheckedOutputStream;
 public final class Instinct {
     public static final String RESOURCE = "/data/projectnemesis/brain/instinct.bin";
     private static final int MAGIC = 0x4E454D42;
-    private static final int VERSION = 1;
+    private static final int VERSION = 2;
 
     private static volatile Instinct loaded;
 
     /** Understands situations. Shared by all regions and never changed in the game. */
     public final Cortex cortex;
-    /** Duels with players. */
+    /** Fights with players, sword against sword or with bows. */
     public final Region player;
-    /** Fights with mobs and bosses. */
+    /** Fights with players in which somebody has a gun. */
+    public final Region gun;
+    /** Fights with mobs and bosses, with any weapon. */
     public final Region mob;
     /** What an average human does, the starting point for copies of real players. */
     public final Region human;
 
-    public Instinct(Cortex cortex, Region player, Region mob, Region human) {
+    public Instinct(Cortex cortex, Region player, Region gun, Region mob, Region human) {
         this.cortex = cortex;
         this.player = player;
+        this.gun = gun;
         this.mob = mob;
         this.human = human;
     }
@@ -66,7 +69,7 @@ public final class Instinct {
 
     /** All numbers of the network together. */
     public int size() {
-        return this.cortex.size() + this.player.size() + this.mob.size() + this.human.size();
+        return this.cortex.size() + this.player.size() + this.gun.size() + this.mob.size() + this.human.size();
     }
 
     public static Region emptyRegion() {
@@ -82,6 +85,7 @@ public final class Instinct {
         out.writeInt(Policy.SIZE);
         this.cortex.write(out);
         this.player.write(out);
+        this.gun.write(out);
         this.mob.write(out);
         this.human.write(out);
         long sum = checked.getChecksum().getValue();
@@ -98,9 +102,10 @@ public final class Instinct {
         if (in.readInt() != Senses.SIZE || in.readInt() != Policy.SIZE) {
             throw new IOException("The brain file has other senses or actions than this version of the mod");
         }
-        Instinct instinct = new Instinct(new Cortex(Senses.SIZE), emptyRegion(), emptyRegion(), emptyRegion());
+        Instinct instinct = new Instinct(new Cortex(Senses.SIZE), emptyRegion(), emptyRegion(), emptyRegion(), emptyRegion());
         instinct.cortex.read(in);
         instinct.player.read(in);
+        instinct.gun.read(in);
         instinct.mob.read(in);
         instinct.human.read(in);
         long sum = checked.getChecksum().getValue();

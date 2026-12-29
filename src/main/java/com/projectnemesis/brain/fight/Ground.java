@@ -255,6 +255,59 @@ public final class Ground {
         return true;
     }
 
+    /** Distance until a shot hits the ground or a wall, more than {@code length} if it does not. */
+    public double wall(double x, double y, double z, double vx, double vy, double vz, double length) {
+        int steps = Math.max(1, (int) Math.ceil(length / 0.4));
+        for (int i = 1; i <= steps; i++) {
+            double t = i / (double) steps;
+            if (y + vy * t < this.height(floor(x + vx * t), floor(z + vz * t))) {
+                return length * t;
+            }
+        }
+        return length + 1.0;
+    }
+
+    private static final double[] HIDE_AT = {1.2, 2.4, 3.6, 4.8};
+
+    /** Looks for the next place where the opponent cannot see him, and for one from which he sees the opponent. Needs {@link #look} first. */
+    public void cover(double x, double y, double z, double fx, double fz, double foeX, double foeY, double foeZ, double foeEye, Surroundings out) {
+        out.cover = out.peek = Surroundings.VIEW;
+        out.coverOctant = out.peekOctant = -1;
+        boolean seen = this.sight(foeX, foeY + foeEye, foeZ, x, y + 1.6, z) || this.sight(foeX, foeY + foeEye, foeZ, x, y + 0.7, z);
+        if (!seen) {
+            out.cover = 0.0F;
+        }
+        if (out.sight) {
+            out.peek = 0.0F;
+        }
+        double lx = fz;
+        double lz = -fx;
+        for (int octant = 0; octant < 8; octant++) {
+            double free = Math.min(out.clear[octant], out.drop[octant]) - 0.4;
+            double f = Math.cos(octant * Math.PI / 4.0);
+            double l = Math.sin(octant * Math.PI / 4.0);
+            double dx = fx * f + lx * l;
+            double dz = fz * f + lz * l;
+            for (double away : HIDE_AT) {
+                if (away > free || away >= out.cover && away >= out.peek) {
+                    break;
+                }
+                double px = x + dx * away;
+                double pz = z + dz * away;
+                double feet = Math.max(this.height(floor(px), floor(pz)), y - 3.0);
+                if (away < out.cover && !this.sight(foeX, foeY + foeEye, foeZ, px, feet + 1.6, pz)
+                        && !this.sight(foeX, foeY + foeEye, foeZ, px, feet + 0.7, pz)) {
+                    out.cover = (float) away;
+                    out.coverOctant = octant;
+                }
+                if (away < out.peek && this.sight(px, feet + 1.62, pz, foeX, foeY + 1.2, foeZ)) {
+                    out.peek = (float) away;
+                    out.peekOctant = octant;
+                }
+            }
+        }
+    }
+
     /** Walls and drops in eight directions. {@code fx, fz} points at the opponent. */
     public void look(double x, double y, double z, double fx, double fz, Surroundings out) {
         double diagonal = Math.sqrt(0.5);

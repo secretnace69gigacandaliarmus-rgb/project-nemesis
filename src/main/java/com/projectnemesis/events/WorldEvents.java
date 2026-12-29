@@ -8,28 +8,39 @@ import com.projectnemesis.customization.Appearance;
 import com.projectnemesis.networking.ModNetwork;
 import com.projectnemesis.rival.Rivals;
 import com.projectnemesis.rival.StarterGear;
+import com.projectnemesis.squad.Squads;
+import com.projectnemesis.squad.Treasure;
+import com.projectnemesis.squad.Treasures;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.piston.PistonStructureResolver;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.EntityTravelToDimensionEvent;
+import net.minecraftforge.event.entity.ProjectileImpactEvent;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
+import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.living.LivingDropsEvent;
 import net.minecraftforge.event.entity.living.LivingUseTotemEvent;
 import net.minecraftforge.event.entity.living.ShieldBlockEvent;
 import net.minecraftforge.event.entity.player.EntityItemPickupEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.level.BlockEvent;
+import net.minecraftforge.event.level.ExplosionEvent;
 import net.minecraftforge.event.level.LevelEvent;
+import net.minecraftforge.event.level.PistonEvent;
 import net.minecraftforge.event.server.ServerStoppingEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -39,11 +50,13 @@ import net.minecraftforge.registries.MissingMappingsEvent;
 
 import javax.annotation.Nullable;
 import java.util.List;
+import java.util.Set;
 
 /** What happens in the world and concerns him. */
 @Mod.EventBusSubscriber(modid = ProjectNemesis.MOD_ID)
 public final class WorldEvents {
     private static final double HEARS_SHOTS_SQR = 40.0 * 40.0;
+    private static boolean pvpBorrowed;
 
     private WorldEvents() {
     }
@@ -53,6 +66,10 @@ public final class WorldEvents {
     @SubscribeEvent
     public static void onServerTick(TickEvent.ServerTickEvent event) {
         if (event.phase == TickEvent.Phase.END) {
+            if (pvpBorrowed) {
+                pvpBorrowed = false;
+                event.getServer().setPvpAllowed(false);
+            }
             Rivals.get(event.getServer()).tick();
         }
     }
@@ -85,6 +102,7 @@ public final class WorldEvents {
     public static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer player && !(player instanceof NemesisPlayer)) {
             ModNetwork.tellAbout(player);
+            Squads.get(player.server).loggedIn(player);
         }
     }
 
@@ -121,6 +139,42 @@ public final class WorldEvents {
         if (event.getSource().getEntity() instanceof NemesisPlayer nemesis && event.getEntity() != nemesis && event.getAmount() > 0.0F) {
             nemesis.nemesisBrain().didDamage(event.getEntity(), event.getAmount());
         }
+        if (event.getEntity() instanceof ServerPlayer victim && !(victim instanceof NemesisPlayer) && event.getAmount() > 0.0F
+                && event.getSource().getEntity() instanceof LivingEntity attacker && attacker != victim) {
+            // Whoever attacks a player has to deal with the friends of that player as well
+            for (ServerPlayer player : victim.serverLevel().players()) {
+                if (player instanceof NemesisPlayer friend && friend.isAlliedTo(victim) && friend.distanceToSqr(victim) < HEARS_SHOTS_SQR) {
+                    friend.nemesisBrain().mission().grudge(attacker);
+                }
+            }
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onDeath(LivingDeathEvent event) {
+        if (event.getEntity().level() instanceof ServerLevel level) {
+            LivingEntity victim = event.getEntity();
+            Entity killer = event.getSource().getEntity() != null ? event.getSource().getEntity() : victim.getKillCredit();
+            Squads.get(level.getServer()).died(victim, killer);
+        }
+    }
+
+    /**
+     * "pvp=false" protects people from each other. He is an opponent the server owner has let in, so his arrows and bullets
+     * count like those of any monster. The setting is back before anybody else gets a turn.
+     */
+    public static void allowHarm(MinecraftServer server) {
+        if (!server.isPvpAllowed()) {
+            server.setPvpAllowed(true);
+            pvpBorrowed = true;
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onImpact(ProjectileImpactEvent event) {
+        if (event.getProjectile().getOwner() instanceof NemesisPlayer nemesis) {
+            allowHarm(nemesis.server);
+        }
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
@@ -140,6 +194,10 @@ public final class WorldEvents {
     /** He sees who shoots in his surroundings, and how fast. */
     @SubscribeEvent
     public static void onShot(EntityJoinLevelEvent event) {
+        if (event.loadedFromDisk() && Treasures.isLeftover(event.getEntity())) {
+            event.setCanceled(true);
+            return;
+        }
         if (event.getEntity() instanceof Projectile shot && event.getLevel() instanceof ServerLevel level && !event.loadedFromDisk()
                 && shot.getOwner() instanceof LivingEntity shooter && !(shooter instanceof NemesisPlayer)) {
             for (ServerPlayer player : level.players()) {
@@ -171,6 +229,41 @@ public final class WorldEvents {
         }
     }
 
+    // ------------------------------------------------------------------ Treasures
+
+    /** Whoever breaks a treasure has it in his hands afterwards. */
+    @SubscribeEvent(priority = EventPriority.LOW)
+    public static void onBreak(BlockEvent.BreakEvent event) {
+        if (event.getLevel() instanceof ServerLevel level && event.getPlayer() instanceof ServerPlayer player) {
+            Treasures treasures = Squads.get(level.getServer()).treasures();
+            Treasure treasure = treasures.at(level, event.getPos());
+            if (treasure != null && (player instanceof NemesisPlayer || treasures.broken(treasure, player))) {
+                event.setCanceled(true);
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public static void onExplosion(ExplosionEvent.Detonate event) {
+        if (event.getLevel() instanceof ServerLevel level) {
+            Set<BlockPos> places = Squads.get(level.getServer()).treasures().places(level);
+            if (!places.isEmpty()) {
+                event.getAffectedBlocks().removeIf(places::contains);
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public static void onPiston(PistonEvent.Pre event) {
+        if (event.getLevel() instanceof ServerLevel level) {
+            Set<BlockPos> places = Squads.get(level.getServer()).treasures().places(level);
+            PistonStructureResolver moved = places.isEmpty() ? null : event.getStructureHelper();
+            if (moved != null && moved.resolve() && (moved.getToPush().stream().anyMatch(places::contains) || moved.getToDestroy().stream().anyMatch(places::contains))) {
+                event.setCanceled(true);
+            }
+        }
+    }
+
     // ------------------------------------------------------------------ Dimensions and names
 
     @SubscribeEvent
@@ -196,19 +289,20 @@ public final class WorldEvents {
     @SubscribeEvent
     public static void onNameFormat(PlayerEvent.NameFormat event) {
         if (event.getEntity() instanceof NemesisPlayer nemesis) {
-            event.setDisplayname(name(nemesis.rival().appearance(), event.getDisplayname()));
+            event.setDisplayname(name(nemesis, event.getDisplayname()));
         }
     }
 
     @SubscribeEvent
     public static void onTabListName(PlayerEvent.TabListNameFormat event) {
         if (event.getEntity() instanceof NemesisPlayer nemesis) {
-            event.setDisplayName(name(nemesis.rival().appearance(), nemesis.getName()));
+            event.setDisplayName(name(nemesis, nemesis.getName()));
         }
     }
 
-    private static Component name(Appearance appearance, Component otherwise) {
-        Component styled = appearance.styledName();
-        return styled == null ? otherwise : styled;
+    private static Component name(NemesisPlayer nemesis, Component otherwise) {
+        Component styled = nemesis.rival().appearance().styledName();
+        Component name = styled == null ? otherwise : styled;
+        return Squads.get(nemesis.server).awake(nemesis.rival()) ? name : Appearance.off(name);
     }
 }

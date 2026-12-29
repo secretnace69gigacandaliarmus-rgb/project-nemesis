@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Tests the finished jar the way a server owner uses it: installs a real Forge server, puts the jar into its mods
-# folder, calls Nemesis, lets him fight, restarts the server and checks that he is back and remembers it.
+# folder, calls Nemesis, lets him fight, makes teams, switches them off, restarts the server and checks that they are back
+# and remember everything.
 #
 # Usage: tools/server-test.sh build/libs/projectnemesis-....jar
 # Needs Java 17 and an internet connection. Starting the server means accepting https://aka.ms/MinecraftEULA
@@ -98,18 +99,39 @@ run first.log \
     "nemesis evolution" \
     "nemesis tactics" \
     "nemesis reload" \
+    "nemesis off Nemesis" \
+    "nemesis summon" \
+    "nemesis summon" \
+    "nemesis team split 2" \
+    "nemesis order all battle" \
+    "wait 40" \
+    "nemesis order red survive" \
+    "nemesis off" \
+    "wait 2" \
+    "nemesis status" \
     "save-all flush"
 expect first.log "Nemesis has joined." "The command calls him"
-expect first.log "There are 1 of a max of 20 players online: Nemesis" "The server counts him as a player"
+expect first.log "There are 1 of a max of 21 players online: Nemesis" "The server counts him as a player, and he brings his own place"
 expect first.log "Nemesis: waiting" "The status is readable"
-expect first.log "a network of 2095173 values" "The finished jar contains his trained brain"
+expect first.log "a network of 6010472 values" "The finished jar contains his trained brain"
 expect first.log "Nemesis now hunts Husk." "He can be set on a mob"
 expect first.log "Husk: fights 1, won 1, lost 0." "He has beaten it and remembers"
 expect first.log "Everything he has learned is saved" "His memory can be saved"
+expect first.log "Everybody is in one of 2 teams now." "There can be teams"
+expect first.log "Everybody: Fight each other" "They can be set on each other"
+expect first.log "was slain by ● Nemesis " "And they do fight"
+expect first.log "Everybody: switched off." "They can be switched off"
+expect first.log "Nemesis: switched off" "Then they do nothing"
 
 echo "Restart"
 run second.log \
     "nemesis status" \
+    "nemesis team list" \
+    "nemesis on" \
+    "wait 1" \
+    "nemesis status" \
+    "nemesis forget \"Nemesis 2\"" \
+    "nemesis forget \"Nemesis 3\"" \
     "nemesis memory" \
     "clear Nemesis minecraft:diamond 0" \
     "nemesis dismiss" \
@@ -119,9 +141,11 @@ run second.log \
     "nemesis memory" \
     "nemesis forget" \
     "nemesis status"
-expect second.log "Nemesis: waiting" "He is back after the restart"
+expect second.log "Nemesis: switched off" "He is back after the restart, and still switched off"
+expect second.log "Red: 2 Nemesis, 0 players. Survive" "Teams and orders survive the restart"
+expect second.log "Everybody: switched on." "They can be switched on again"
 expect second.log "Husk: fights 1, won 1, lost 0." "His memory survives the restart"
-expect second.log "Found 5 matching item(s) on player Nemesis" "His inventory survives the restart"
+expect second.log "Found 5 matching item(s) on player ● Nemesis" "His inventory survives the restart"
 expect second.log "Nemesis has left. He keeps his memory." "He can be sent away"
 expect second.log "There are 0 of a max of 20 players online" "Then he is gone"
 expect second.log "Nemesis and everything he has learned are gone." "He can be erased"

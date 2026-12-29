@@ -1,5 +1,6 @@
 package com.projectnemesis.brain;
 
+import com.projectnemesis.body.NemesisPlayer;
 import com.projectnemesis.brain.fight.ActionReader;
 import com.projectnemesis.brain.fight.FighterState;
 import com.projectnemesis.brain.fight.Kit;
@@ -25,11 +26,13 @@ import javax.annotation.Nullable;
 /** Somebody he keeps an eye on right now, together with everything about the current encounter. */
 final class Opponent {
     final LivingEntity entity;
-    /** Set for players, {@link #mob} for everyone else. */
+    /** Set for everybody who fights like a player, also other Nemesis. {@link #mob} for everyone else. */
     @Nullable
     final PlayerProfile player;
     @Nullable
     final MobProfile mob;
+    /** A human sits behind it, so it is worth remembering every move. */
+    final boolean real;
     /** Name of the region in his brain. */
     final String key;
 
@@ -55,6 +58,10 @@ final class Opponent {
     /** Nothing is in the way, he can simply run there. */
     boolean direct;
     int lastSeen;
+    /** For how many ticks he has seen this one without a break. */
+    int sighted;
+    /** At least one of the two has had a gun in his hands. */
+    boolean guns;
     int lastContact = -10_000;
     int began;
     boolean engaged;
@@ -63,6 +70,9 @@ final class Opponent {
     int hitsTaken;
     int hitsDealt;
     int lastHitOnMe = -10_000;
+    int lastBlow = -10_000;
+    /** Has just hit him, no matter whether an arm could be seen. Many monsters from other mods have none. */
+    boolean struck;
     int lastShot = -10_000;
     int lastArea = -10_000;
     Approach approach = Approach.CHARGE;
@@ -71,12 +81,14 @@ final class Opponent {
 
     Opponent(LivingEntity entity, Knowledge knowledge, FighterState me, int now, int delay) {
         this.entity = entity;
-        if (Surveyor.isRealPlayer(entity)) {
-            Player human = (Player) entity;
-            this.player = knowledge.player(human.getUUID(), human.getGameProfile().getName());
+        this.real = Surveyor.isRealPlayer(entity);
+        if (entity instanceof Player other) {
+            String name = other instanceof NemesisPlayer nemesis ? nemesis.rival().name() : other.getGameProfile().getName();
+            this.player = knowledge.player(other.getUUID(), name);
             this.mob = null;
-            this.key = Knowledge.playerKey(human.getUUID());
-            if (this.player.kitKnown) {
+            // What he learns about one of his own kind helps him against all of them
+            this.key = this.real ? Knowledge.playerKey(other.getUUID()) : Knowledge.OWN_KIND;
+            if (this.player.kitKnown && this.real) {
                 this.kit.set(this.player.kit);
             }
         } else {
@@ -102,6 +114,8 @@ final class Opponent {
     /** Once per tick: what can be seen of him from the outside. */
     void read(int now, boolean equipment) {
         this.reader.read(this.entity, this.state, false);
+        this.state.swung |= this.struck;
+        this.struck = false;
         if (this.player != null) {
             this.ownReader.read(this.entity, this.own, true);
         }
@@ -122,6 +136,7 @@ final class Opponent {
                 this.kit.swordSpeed = 20.0F / Math.max(5.0F, this.traits.meleeInterval);
             }
         }
+        this.sighted = this.sees ? this.sighted + 1 : 0;
         if (this.sees) {
             this.lastSeen = now;
         }
@@ -152,6 +167,13 @@ final class Opponent {
         double dx = Math.max(0.0, Math.abs(this.entity.getX() - other.getX()) - (this.entity.getBbWidth() + other.getBbWidth()) * 0.5);
         double dz = Math.max(0.0, Math.abs(this.entity.getZ() - other.getZ()) - (this.entity.getBbWidth() + other.getBbWidth()) * 0.5);
         return Math.sqrt(dx * dx + dz * dz);
+    }
+
+    /** How far a blow has just reached, from hitbox to hitbox. Monsters measure from middle to middle, so corners do not count. */
+    double reached(LivingEntity other) {
+        double range = Math.sqrt((this.entity.getX() - other.getX()) * (this.entity.getX() - other.getX())
+                + (this.entity.getZ() - other.getZ()) * (this.entity.getZ() - other.getZ()));
+        return Math.max(0.0, range - (this.entity.getBbWidth() + other.getBbWidth()) * 0.5);
     }
 
     void contact(int now) {

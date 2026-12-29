@@ -25,6 +25,8 @@ public final class MobProfile {
     private int shotIntervalsSeen;
     private int speedsSeen;
     private boolean started;
+    /** Moves an arm when it hits. */
+    private boolean swings;
     public int summons;
     /** Most of them at once, so he can practice against a group. */
     public int group = 1;
@@ -66,6 +68,15 @@ public final class MobProfile {
 
     // ------------------------------------------------------------------ Observations
 
+    /**
+     * Whether damage from close up was a blow. Whoever moves an arm for his blows but hurts him without that has done something
+     * else, like the roar of a ravager: it reaches farther and says nothing about how often the blows come.
+     */
+    public boolean isBlow(boolean armMoves) {
+        this.swings |= armMoves;
+        return armMoves || !this.swings;
+    }
+
     public void sawHit(float damage, double gap, boolean pushed) {
         this.hitsSeen++;
         this.traits.meleeDamage = blend(this.traits.meleeDamage, damage, this.hitsSeen);
@@ -83,7 +94,7 @@ public final class MobProfile {
             float now = this.traits.meleeInterval;
             // What counts is how soon it can hit again. A long pause only means that he was out of its reach.
             this.traits.meleeInterval = this.intervalsSeen == 1 && now <= 0.0F ? ticks
-                    : ticks < now ? now + (ticks - now) * 0.4F : ticks < now * 1.6F ? now + (ticks - now) * 0.05F : now;
+                    : ticks < now ? now + (ticks - now) * 0.5F : ticks < now * 1.6F ? now + (ticks - now) * 0.02F : now;
         }
     }
 
@@ -146,6 +157,7 @@ public final class MobProfile {
         tag.putLong("LastMet", this.lastMet);
         tag.putIntArray("Seen", new int[]{this.hitsSeen, this.shotsSeen, this.areasSeen, this.intervalsSeen, this.shotIntervalsSeen, this.speedsSeen});
         tag.putBoolean("Started", this.started);
+        tag.putBoolean("Swings", this.swings);
         tag.putInt("Summons", this.summons);
         tag.putInt("Group", this.group);
         tag.put("Danger", this.danger.save());
@@ -173,6 +185,7 @@ public final class MobProfile {
             p.speedsSeen = seen[5];
         }
         p.started = tag.getBoolean("Started");
+        p.swings = tag.getBoolean("Swings");
         p.summons = Math.max(0, tag.getInt("Summons"));
         p.group = Mth.clamp(tag.getInt("Group"), 1, 6);
         p.danger.load(tag.getCompound("Danger"));

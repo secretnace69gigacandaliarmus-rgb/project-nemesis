@@ -36,6 +36,13 @@ public final class Situation {
     public float foeRecharge = 1.0F;
     public int foeShieldLock;
     public int sinceFoeSwing;
+    /** Ticks since his last shot, and an estimate of the bullets he has left. */
+    public int sinceFoeShot;
+    public int foeLoaded;
+    /** Angle between the crosshair of the opponent and the middle of his own body, in degrees. */
+    public float foeAim;
+    /** For how many ticks he has seen the opponent. Without that he does not shoot. */
+    public int sighted;
 
     public final Surroundings around = new Surroundings();
     public final HabitMeter habits = new HabitMeter();
@@ -51,6 +58,9 @@ public final class Situation {
     public int lastMove;
     public int lastJump;
     public int lastHand;
+
+    /** His arm needs a break from the shield, see {@link ShieldArm}. */
+    public boolean tired;
 
     /** The options that make sense right now, one bit each. */
     public int moves = (1 << Move.COUNT) - 1;
@@ -77,12 +87,15 @@ public final class Situation {
     /** Works out what is possible. Called at the end, when everything else is known. */
     public void findOptions() {
         int moves = 1 << Move.STAND;
-        for (int move = 1; move < Move.COUNT; move++) {
+        for (int move = 1; move < Move.COVER; move++) {
             int octant = move == Move.FLEE ? Steering.escape(this.around) : Move.octant(move);
             float space = Move.sprints(move) ? 1.8F : 1.0F;
             if (this.around.drop[octant] >= space) {
                 moves |= 1 << move;
             }
+        }
+        if (this.around.hides && this.around.cover < Surroundings.VIEW) {
+            moves |= 1 << Move.COVER;
         }
         this.moves = moves;
         this.jumps = this.me.onGround || this.me.inWater ? 3 : 1;
@@ -91,10 +104,18 @@ public final class Situation {
         if (this.kit.hasAxe()) {
             hands |= 1 << Hand.AXE;
         }
-        if (this.kit.shield && this.me.shieldLock == 0) {
+        if (this.kit.shield && this.me.shieldLock == 0 && !this.tired) {
             hands |= 1 << Hand.SHIELD;
         }
-        if (this.kit.canShoot()) {
+        if (this.kit.canFire(this.me.loaded)) {
+            boolean busy = this.me.using == FighterState.RELOADING;
+            if (this.me.loaded > 0 && !busy) {
+                hands |= 1 << Hand.DRAW | 1 << Hand.SHOOT | 1 << Hand.HIP;
+            }
+            if (busy || this.me.loaded < this.kit.gun.magazine && this.kit.bullets > 0) {
+                hands |= 1 << Hand.RELOAD;
+            }
+        } else if (this.kit.canShoot()) {
             boolean ready = this.me.using == FighterState.DRAWING && this.me.useTicks >= 4;
             if (!(this.kit.keepsCharge && ready && this.me.useTicks >= this.kit.drawTicks)) {
                 hands |= 1 << Hand.DRAW;

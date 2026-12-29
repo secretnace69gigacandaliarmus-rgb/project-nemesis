@@ -3,6 +3,7 @@ package com.projectnemesis.hunt;
 import com.projectnemesis.body.NemesisPlayer;
 import com.projectnemesis.brain.sense.Surveyor;
 import com.projectnemesis.config.NemesisConfig;
+import com.projectnemesis.squad.Squads;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Reference2DoubleOpenHashMap;
 import net.minecraft.core.BlockPos;
@@ -18,6 +19,8 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.shapes.VoxelShape;
+
+import java.util.Set;
 
 /**
  * What the blocks mean for somebody who wants to get through: free, in the way, a floor, water, dangerous. It only looks
@@ -51,6 +54,10 @@ final class Terrain {
 
     private final Level level;
     private final NemesisPlayer player;
+    /** Whether he may break something. */
+    private final boolean digs;
+    /** Nobody digs through a treasure. */
+    private final Set<BlockPos> treasures;
     private final Long2IntOpenHashMap known = new Long2IntOpenHashMap(4096);
     private final Reference2DoubleOpenHashMap<BlockState> digging = new Reference2DoubleOpenHashMap<>();
     private final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
@@ -58,11 +65,19 @@ final class Terrain {
     private int chunkX = Integer.MAX_VALUE;
     private int chunkZ = Integer.MAX_VALUE;
 
-    Terrain(NemesisPlayer player) {
+    /** @param careful break nothing on the way */
+    Terrain(NemesisPlayer player, boolean careful) {
         this.player = player;
+        this.digs = !careful && NemesisConfig.DIGGING.get();
         this.level = player.level();
+        this.treasures = Squads.get(player.server).treasures().places(player.serverLevel());
         this.known.defaultReturnValue(-1);
         this.digging.defaultReturnValue(-2.0);
+    }
+
+    /** Nobody goes through this block, whatever it looks like. */
+    void forbid(BlockPos pos) {
+        this.known.put(pos.asLong(), HARMFUL | FIXED);
     }
 
     private BlockState state(int x, int y, int z) {
@@ -96,7 +111,7 @@ final class Terrain {
         }
         if (state.is(Blocks.POWDER_SNOW)) {
             // Nobody can stand on it or climb out of it, so he shovels it away
-            return NemesisConfig.DIGGING.get() ? SOLID : SOLID | FIXED;
+            return this.digs ? SOLID : SOLID | FIXED;
         }
         int flags = 0;
         FluidState fluid = state.getFluidState();
@@ -125,7 +140,8 @@ final class Terrain {
             }
         }
         float hardness = state.getDestroySpeed(this.level, this.cursor);
-        if (hardness < 0.0F || state.hasBlockEntity() || !NemesisConfig.DIGGING.get() || state.getBlock() instanceof DoorBlock && !state.is(BlockTags.WOODEN_DOORS)) {
+        if (hardness < 0.0F || state.hasBlockEntity() || !this.digs
+                || state.getBlock() instanceof DoorBlock && !state.is(BlockTags.WOODEN_DOORS) || this.treasures.contains(this.cursor)) {
             flags |= FIXED;
         }
         if (state.getBlock() instanceof FallingBlock) {
@@ -227,6 +243,10 @@ final class Terrain {
 
     private double digTicks(int x, int y, int z) {
         BlockState state = this.state(x, y, z);
+        if (state == null) {
+            // A search takes several ticks, and in the meantime this land was unloaded
+            return IMPOSSIBLE;
+        }
         double ticks = this.digging.getDouble(state);
         if (ticks < -1.5) {
             ticks = this.player.hands().backpack().digTicks(state, state.getDestroySpeed(this.level, this.cursor.set(x, y, z)));

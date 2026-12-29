@@ -3,7 +3,10 @@ package com.projectnemesis.client;
 import com.projectnemesis.ProjectNemesis;
 import com.projectnemesis.client.screen.PreviewPlayer;
 import com.projectnemesis.customization.Appearance;
+import com.projectnemesis.networking.CommandPacket;
+import com.projectnemesis.networking.ModNetwork;
 import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
@@ -24,6 +27,9 @@ public final class ClientGameEvents {
     public static void onTick(TickEvent.ClientTickEvent event) {
         if (event.phase == TickEvent.Phase.END) {
             RivalSkins.tick();
+            while (ClientModEvents.COMMANDER.consumeClick()) {
+                ModNetwork.sendToServer(new CommandPacket(CommandPacket.Action.OPEN, new CompoundTag()));
+            }
         }
     }
 
@@ -39,6 +45,9 @@ public final class ClientGameEvents {
             Component styled = appearance == null ? null : appearance.styledName();
             if (styled != null) {
                 event.setDisplayname(styled);
+            }
+            if (RivalSkins.isOff(player.getUUID())) {
+                event.setDisplayname(Appearance.off(event.getDisplayname()));
             }
         }
     }

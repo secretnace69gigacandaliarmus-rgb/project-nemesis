@@ -28,6 +28,14 @@ public final class Rules {
     private Rules() {
     }
 
+    /**
+     * How many ticks ago somebody was at the place where a bullet meets him. The gun mod does this because everybody who
+     * shoots sees the others a little late.
+     */
+    public static double bulletLag(boolean mob) {
+        return mob ? 4.5 : 1.5;
+    }
+
     public static float afterArmor(float damage, float armor, float toughness) {
         float weakened = Math.max(armor * 0.2F, Math.min(20.0F, armor - damage / (2.0F + toughness / 4.0F)));
         return damage * (1.0F - weakened / 25.0F);

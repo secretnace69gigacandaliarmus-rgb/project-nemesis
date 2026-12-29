@@ -26,12 +26,25 @@ what only a person can judge.
 | Dies, drops only what he has collected, comes back with his memory | `LifeTests` |
 | Leaves with the last player, goes on where he was | `LifeTests`, `server-test.sh` |
 | Brings the same gear as his prey, and an axe against somebody who hides behind a shield | `LifeTests`, `PhotoClient` |
-| Eats, picks up only what helps him | `BodyTests` |
+| Eats, picks up only what helps him, and gives up what he cannot reach | `BodyTests`, `LifeTests` |
 | Players can sleep although he does not | `LifeTests` |
 | Can hurt players where `pvp=false` | `BodyTests` |
 | Erasing him deletes his files | `LifeTests` |
 | Editor: name, color, skin from a file, HTML code and a real player, gear, template, rights | `EditorTests`, `PhotoClient` |
 | All buttons fit in English and German | `PhotoClient` |
+| Teams fight each other, nobody hurts a friend, the player who watches in creative mode is left alone | `SquadTests`, `PhotoClient` |
+| Without teams everybody fights for himself, and the last one calms down | `SquadTests` |
+| Three of them fight one mob together, then go on with what they did before | `SquadTests` |
+| Bodyguards keep monsters, players and other Nemesis away, stay close, catch up after a teleport, and break neither houses nor village paths | `SquadTests` |
+| Several players are hunted one after the other, players can join teams | `SquadTests` |
+| Off: does not move, cannot be hurt, is ignored by monsters. On: hunts again. Alone, by team, for everybody | `SquadTests`, `server-test.sh` |
+| Steals a treasure with everything in it, guards it, brings it back. Explosions, logging out and dying cannot destroy it | `MatchTests` |
+| Runs from lava, from monsters that are too strong and out of the way of a wave; hides in the ground if it is too wide | `SquadTests`, `survival-test.sh` |
+| Team game, treasure game and survival with waves: countdown, points, a winner, coming back, old orders afterwards | `MatchTests` |
+| Every click and every button of the Commander, every command, and nonsense sent by a broken client | `ToolTests` |
+| Teams, orders, treasures and the switch survive a restart, worlds of version 1.0 still work | `SquadTests`, `server-test.sh` |
+| Two of them with shields finish their fight instead of circling around each other | `ShieldArmTest`, `MeasureTests` |
+| With Timeless and Classics Zero: understands all guns, shoots, reloads, never shoots friends, beats a horde | `gun-test.sh` |
 | The finished jar on a real Forge server, with a restart and without an error in the log | `server-test.sh` |
 
 ## To try yourself
@@ -41,6 +54,9 @@ what only a person can judge.
 - [ ] Set him on a boss you have trouble with, from vanilla or another mod.
 - [ ] Is NORMAL right for you? Otherwise change `difficulty` in the settings.
 - [ ] Play with friends on a server: everybody sees the same name and skin.
+- [ ] Let two teams with guns fight in a place with cover, a village for example.
+- [ ] Start a survival game and then a disaster from another mod. Do they run in a way that makes sense?
+- [ ] Mark a chest in your base, order one team to protect it and another one to steal it.
 
 ## Known limits
 
@@ -49,5 +65,8 @@ what only a person can judge.
 - He has to hold his breath: a room more than about 20 blocks below the surface of the sea is out of his reach.
 - Attacks he has never seen, like the sonic boom of a Warden, hit him at least once. Practice does not include special effects of
   modded bosses, only damage, reach, rhythm, projectiles, area attacks and speed.
-- On a server he counts as a player and takes one place.
+- He counts as a player on a server, but brings his own place, so nobody finds the server full because of him.
+- A treasure that somebody carries is back at its place after the world was closed. A game does not go on in the next session.
+- He does not drive vehicles and does not use grenades or the melee attack of guns.
+- Weapons of other gun mods are ordinary items for him.
 - If the server is busy, he practices more slowly.

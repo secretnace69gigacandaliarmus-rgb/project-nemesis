@@ -39,6 +39,11 @@ public final class BrainMemory {
         this.files = new BrainFiles(folder);
         CompoundTag tag = this.files.readTag(KNOWLEDGE);
         this.knowledge = tag == null ? new Knowledge() : Knowledge.load(tag);
+        if (this.knowledge.outgrown) {
+            // These belong to the smaller brain of version 1.0. The moments he has watched are still worth something.
+            this.files.deleteAll("regions");
+            this.files.deleteAll("mirrors");
+        }
     }
 
     public Knowledge knowledge() {
@@ -140,8 +145,10 @@ public final class BrainMemory {
      */
     public void save(boolean now) {
         for (String key : this.knowledge.limit(NemesisConfig.MAX_PLAYERS_REMEMBERED.get(), NemesisConfig.MAX_MOBS_REMEMBERED.get())) {
-            this.regions.remove(key);
-            this.files.inBackground(() -> this.files.delete(regionFile(key)));
+            for (String each : new String[]{key, key + Knowledge.GUNS}) {
+                this.regions.remove(each);
+                this.files.inBackground(() -> this.files.delete(regionFile(each)));
+            }
         }
         List<Runnable> work = new ArrayList<>();
         CompoundTag tag = this.knowledge.save();

@@ -25,6 +25,11 @@ public final class Kit {
     public boolean keepsCharge;
     public int arrows;
 
+    /** A firearm. Whoever has one with bullets leaves the bow in the backpack. */
+    public final Gun gun = new Gun();
+    /** Bullets for it in the backpack, without those in the magazine. */
+    public int bullets;
+
     public int heals;
     public float healHealth;
     public int healDuration = 1;
@@ -52,6 +57,8 @@ public final class Kit {
         this.drawTicks = other.drawTicks;
         this.keepsCharge = other.keepsCharge;
         this.arrows = other.arrows;
+        this.gun.set(other.gun);
+        this.bullets = other.bullets;
         this.heals = other.heals;
         this.healHealth = other.healHealth;
         this.healDuration = other.healDuration;
@@ -71,8 +78,14 @@ public final class Kit {
         return this.axeDamage > 0.0F;
     }
 
+    /** With a bow or a crossbow. */
     public boolean canShoot() {
         return this.shotDamage > 0.0F && this.arrows > 0;
+    }
+
+    /** @param loaded bullets in the magazine */
+    public boolean canFire(int loaded) {
+        return this.gun.exists() && (loaded > 0 || this.bullets > 0);
     }
 
     /** Ticks until the weapon has recharged completely. */

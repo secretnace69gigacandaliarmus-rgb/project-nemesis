@@ -36,6 +36,7 @@ public final class ProofTests {
     static final String NAMESPACE = ProjectNemesis.MOD_ID + "_proof";
     private static final int FIGHTS = 40;
     private static final int MOB_FIGHTS = 30;
+    private static final int PRACTICES = 2;
     private static final int DECISIONS = 250_000;
     private static final int LONG = 250_000;
 
@@ -207,41 +208,49 @@ public final class ProofTests {
         }
     }
 
-    private static void prove(GameTestHelper helper, EntityType<? extends Mob> type) {
+    /** Fights, practices, fights again, practices with what he has seen since, and fights once more. */
+    static void prove(GameTestHelper helper, EntityType<? extends Mob> type) {
         Arena arena = Arena.enter(helper);
         arena.player(2, 2, GameType.CREATIVE);
         NemesisConfig.HUNTING.set(false);
         Rival rival = arena.nemesis(5, 12).rival();
         Learning learning = rival.learning(arena.server());
         MobProfile profile = learning.knowledge().mob(MobLook.key(type));
-        Hunts[] series = {new Hunts(arena, type, rival), null};
+        Hunts[] series = new Hunts[1 + PRACTICES];
+        int[] dreams = new int[series.length];
+        String[] chances = new String[series.length];
+        series[0] = new Hunts(arena, type, rival);
         helper.onEachTick(() -> {
             learning.knowledge().experience = 0.0;
-            if (!series[0].over()) {
-                series[0].tick();
-                return;
-            }
-            if (series[1] == null) {
-                if (profile.dreams == 0) {
-                    order(() -> learning.dreamAbout(profile), learning);
-                    Arena.waitInRealTime();
+            for (int i = 0; i < series.length; i++) {
+                if (series[i] == null) {
+                    if (dreams[i - 1] == profile.dreams) {
+                        order(() -> learning.dreamAbout(profile), learning);
+                        Arena.waitInRealTime();
+                        return;
+                    }
+                    NemesisConfig.LEARNING.set(false);
+                    dreams[i] = profile.dreams;
+                    chances[i] = percent(profile.chanceAtFirst) + " -> " + percent(profile.chance);
+                    series[i - 1].mob.discard();
+                    series[i] = new Hunts(arena, type, rival);
                     return;
                 }
-                NemesisConfig.LEARNING.set(false);
-                series[0].mob.discard();
-                series[1] = new Hunts(arena, type, rival);
-                return;
-            }
-            if (!series[1].over()) {
-                series[1].tick();
-                if (series[1].over()) {
-                    ProjectNemesis.LOGGER.info("[Measured] {} before: {}", profile.key, series[0].result());
-                    ProjectNemesis.LOGGER.info("[Measured] {} after {} imagined fights ({} -> {}): {}", profile.key, profile.dreams,
-                            percent(profile.chanceAtFirst), percent(profile.chance), series[1].result());
-                    arena.check(series[1].won >= series[0].won - MOB_FIGHTS / 6, "He got worse: " + series[0].result() + " -> " + series[1].result());
-                    helper.succeed();
+                if (!series[i].over()) {
+                    series[i].tick();
+                    return;
                 }
             }
+            var t = profile.traits;
+            ProjectNemesis.LOGGER.info("[Measured] {} as he sees it: speed {}, damage {}, reach {}, every {} ticks, pushes {}, area {} within {} every {}, {} at once, {} times as dangerous",
+                    profile.key, t.speed, t.meleeDamage, t.meleeReach, t.meleeInterval, t.meleeKnockback, t.areaDamage, t.areaRadius, t.areaInterval, profile.group, profile.toughness);
+            ProjectNemesis.LOGGER.info("[Measured] {} before: {}", profile.key, series[0].result());
+            for (int i = 1; i < series.length; i++) {
+                ProjectNemesis.LOGGER.info("[Measured] {} after {} imagined fights ({}): {}", profile.key, dreams[i], chances[i], series[i].result());
+            }
+            Hunts last = series[series.length - 1];
+            arena.check(last.won >= series[0].won - MOB_FIGHTS / 6, "He got worse: " + series[0].result() + " -> " + last.result());
+            helper.succeed();
         });
     }
 }

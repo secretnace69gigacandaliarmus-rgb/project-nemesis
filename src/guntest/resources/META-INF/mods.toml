@@ -1,0 +1,23 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="All Rights Reserved"
+
+[[mods]]
+modId="projectnemesis_guntest"
+version="1"
+displayName="Project Nemesis: test with other mods"
+description='''Lets Nemesis shoot or survive on a real server and writes down what happens. Never part of a release.'''
+
+[[dependencies.projectnemesis_guntest]]
+    modId="projectnemesis"
+    mandatory=true
+    versionRange="[1,)"
+    ordering="AFTER"
+    side="BOTH"
+
+[[dependencies.projectnemesis_guntest]]
+    modId="tacz"
+    mandatory=false
+    versionRange="[1,)"
+    ordering="AFTER"
+    side="BOTH"

@@ -1,10 +1,14 @@
 package com.projectnemesis.brain;
 
 import com.projectnemesis.brain.fight.Bestiary;
+import com.projectnemesis.brain.fight.Body;
 import com.projectnemesis.brain.fight.Fight;
+import com.projectnemesis.brain.fight.FighterState;
+import com.projectnemesis.brain.fight.Focus;
 import com.projectnemesis.brain.fight.Ground;
 import com.projectnemesis.brain.fight.Hand;
 import com.projectnemesis.brain.fight.Kit;
+import com.projectnemesis.brain.fight.Mob;
 import com.projectnemesis.brain.fight.Move;
 import com.projectnemesis.brain.fight.Rules;
 import com.projectnemesis.brain.fight.Senses;
@@ -138,6 +142,102 @@ class FightTest {
         assertFalse(java.util.Arrays.equals(x, y));
     }
 
+    /** A rifle against somebody who stands still in the open. */
+    private static Fight shootout(double distance, float armor) {
+        Fight fight = duel(distance);
+        fight.me.kit.gun.damage = 6;
+        fight.me.kit.gun.pierce = 0.2F;
+        fight.me.kit.bullets = 60;
+        fight.me.state.held = FighterState.GUN;
+        fight.me.state.loaded = 30;
+        fight.rival.kit.armor = armor;
+        fight.begin(0, 0);
+        return fight;
+    }
+
+    @Test
+    void aGunNeedsBulletsAndTimeToReload() {
+        Fight fight = shootout(12, 0);
+        fight.rival.state.maxHealth = 10_000;
+        fight.rival.state.health = 10_000;
+        fight.me.choice.set(Move.STAND, 0, Hand.SHOOT);
+        int until = 0;
+        while (fight.me.state.loaded > 0 && until++ < 200) {
+            fight.advance();
+        }
+        assertEquals(30, fight.me.fired, "Every bullet comes out once");
+        float dealt = fight.dealt;
+        assertTrue(dealt > 60.0F, "Most of them should hit somebody who stands still, but the damage was only " + dealt);
+        for (int i = 0; i < 10; i++) {
+            fight.advance();
+        }
+        assertEquals(FighterState.RELOADING, fight.me.state.using);
+        assertEquals(30, fight.me.fired, "Nobody shoots while he reloads");
+        for (int i = 0; i < 40; i++) {
+            fight.advance();
+        }
+        assertTrue(fight.me.fired > 30 && fight.me.kit.bullets == 30, "He goes on with a new magazine");
+    }
+
+    @Test
+    void armorStopsBulletsButNotAllOfThem() {
+        float[] health = new float[2];
+        for (int i = 0; i < 2; i++) {
+            Fight fight = shootout(8, i * 20);
+            fight.rival.state.maxHealth = 10_000;
+            fight.rival.state.health = 10_000;
+            fight.me.choice.set(Move.STAND, 0, Hand.SHOOT);
+            for (int j = 0; j < 30; j++) {
+                fight.advance();
+            }
+            health[i] = fight.dealt / fight.me.fired;
+        }
+        assertTrue(health[1] < health[0] * 0.7F && health[1] > health[0] * 0.15F, health[0] + " without and " + health[1] + " with armor");
+    }
+
+    @Test
+    void nobodyShootsThroughHisFriend() {
+        assertTrue(Focus.inLine(0, 0, 10, 0, 5, 0.3));
+        assertFalse(Focus.inLine(0, 0, 10, 0, 5, 2));
+        assertFalse(Focus.inLine(0, 0, 10, 0, -2, 0), "He stands behind him");
+        assertFalse(Focus.inLine(0, 0, 10, 0, 14, 0), "He stands behind the target");
+    }
+
+    /** Whole teams, everybody presses random keys. Nobody may ever hurt a friend with his sword or his gun. */
+    @Test
+    void teamsFightUntilOneIsLeft() {
+        Random random = new Random(5);
+        int decided = 0;
+        for (int i = 0; i < 40; i++) {
+            Fight fight = new Fight(random.nextLong());
+            fight.prepare(Ground.random(random, random.nextDouble()), false);
+            Bestiary.equip(fight.me.kit, random.nextDouble(), random);
+            for (int j = 0; j < 5; j++) {
+                Body body = fight.join(j % 2, fight.me, 3 + random.nextDouble() * 8);
+                Bestiary.equip(body.kit, random.nextDouble(), random);
+                if (j % 3 == 0) {
+                    Bestiary.arm(body.kit, random);
+                }
+            }
+            fight.limit = 1200;
+            fight.begin();
+            Situation s = new Situation();
+            while (!fight.over) {
+                for (int j = 0; j < fight.bodyCount; j++) {
+                    Body body = fight.bodies[j];
+                    if (!body.dead()) {
+                        fight.situation(body, s, null);
+                        assertTrue(((Body) fight.targetOf(body)).team != body.team || fight.targetOf(body).dead(), "He fights a friend");
+                        body.choice.set(random.nextInt(4) == 0 ? random.nextInt(Move.COUNT) : Move.SPRINT, random.nextInt(2), random.nextInt(Hand.COUNT));
+                    }
+                }
+                assertTrue(Float.isFinite(fight.advance()));
+            }
+            decided += fight.won || fight.lost ? 1 : 0;
+        }
+        assertTrue(decided > 5, "Only " + decided + " of 40 fights had a winner");
+    }
+
     @Test
     void everyInventedFightEndsWithoutBrokenNumbers() {
         Random random = new Random(11);
@@ -161,6 +261,45 @@ class FightTest {
                 assertTrue(Float.isFinite(fight.advance()));
             }
             assertTrue(fight.time <= fight.limit);
+        }
+    }
+
+    /** In the game nobody stands inside of somebody else, and whoever practices with that would learn tricks that do not exist. */
+    @Test
+    void aMonsterDoesNotStandInsideOfHim() {
+        for (boolean irregular : new boolean[]{false, true}) {
+            Random random = new Random(5);
+            Fight fight = new Fight(5);
+            fight.prepare(Ground.flat(), false);
+            Traits ravager = new Traits();
+            ravager.width = 1.95F;
+            ravager.height = 2.2F;
+            ravager.maxHealth = 100.0F;
+            ravager.speed = 0.25F;
+            ravager.meleeDamage = 0.5F;
+            ravager.meleeReach = 2.5F;
+            ravager.meleeInterval = 30.0F;
+            Mob mob = fight.addMob(ravager, 6.0);
+            if (irregular) {
+                mob.unpredictable(random);
+            }
+            fight.limit = 400;
+            fight.begin(3, 3);
+            double closest = 100.0;
+            double sum = 0.0;
+            int counted = 0;
+            while (!fight.over) {
+                fight.me.choice.set(Move.STAND, 0, Hand.SHIELD);
+                fight.advance();
+                double range = Math.hypot(mob.state.x - fight.me.state.x, mob.state.z - fight.me.state.z);
+                closest = Math.min(closest, range);
+                if (fight.time > 100) {
+                    sum += range;
+                    counted++;
+                }
+            }
+            assertTrue(closest > 1.0, "It came as close as " + closest);
+            assertTrue(sum / counted > 1.0 && sum / counted < 5.0, "It is " + sum / counted + " blocks away on average");
         }
     }
 }

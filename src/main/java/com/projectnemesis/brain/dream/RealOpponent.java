@@ -31,8 +31,14 @@ public final class RealOpponent implements Dojo.Partner {
     // Or a mob
     private final Traits traits;
     private final int group;
+    /** Somebody has a gun, so there should be something to hide behind. */
+    private boolean guns;
     /** 1 as he has measured it, more if the real one is more dangerous than that. */
     float toughness = 1.0F;
+    /** Below 1 it is weaker than the real one, so that there is something to win at the beginning. See {@link Dream#stepByStep}. */
+    float ease = 1.0F;
+    /** Another Nemesis. Only between two of them the shield arm gets tired. */
+    private boolean kin;
 
     private RealOpponent(Kit mine, float turnSpeed, float jitter, int delay, float courage, Kit theirs, Style style, boolean copied, Traits traits, int group, long seed) {
         this.sparring = new Sparring(new Random(seed));
@@ -64,7 +70,7 @@ public final class RealOpponent implements Dojo.Partner {
         his.jitter = (float) this.experienceJitter;
         return (slot, random) -> {
             Fight fight = slot.fight;
-            fight.prepare(this.sparring.ground(random), true);
+            fight.prepare(this.guns ? this.sparring.cover(random) : this.sparring.ground(random), true);
             fight.me.kit.set(this.theirs);
             this.vary(fight.me.kit, random);
             fight.me.aim.speed = this.style.turnSpeed;
@@ -72,15 +78,23 @@ public final class RealOpponent implements Dojo.Partner {
             fight.courage = 1.0F;
             fight.rival.kit.set(this.mine);
             this.vary(fight.rival.kit, random);
-            fight.startRival(2.5 + random.nextDouble() * 12.0);
+            this.meet(fight, random);
             slot.network = true;
             slot.copied = false;
+            fight.me.tires = false;
+            fight.rival.tires = false;
             slot.knowledge = null;
             slot.human.start(his, random);
             Sparring.applyStyle(fight.rival, his);
             fight.limit = 900;
             fight.begin(4, this.delay);
         };
+    }
+
+    private void meet(Fight fight, Random random) {
+        fight.startRival(this.guns ? 3.0 + random.nextDouble() * random.nextDouble() * 42.0 : 2.5 + random.nextDouble() * 12.0);
+        Sparring.takeUp(fight.me, random);
+        Sparring.takeUp(fight.rival, random);
     }
 
     boolean isPlayer() {
@@ -100,14 +114,33 @@ public final class RealOpponent implements Dojo.Partner {
         return this;
     }
 
+    public float ease() {
+        return this.ease;
+    }
+
     public float masters() {
         return this.masters;
+    }
+
+    public RealOpponent masters(float share) {
+        this.masters = share;
+        return this;
+    }
+
+    public RealOpponent kin(boolean kin) {
+        this.kin = kin;
+        return this;
+    }
+
+    public RealOpponent guns(boolean guns) {
+        this.guns = guns;
+        return this;
     }
 
     @Override
     public void prepare(Dojo.Slot slot, Random random) {
         Fight fight = slot.fight;
-        fight.prepare(this.sparring.ground(random), this.traits == null);
+        fight.prepare(this.guns && this.traits == null ? this.sparring.cover(random) : this.sparring.ground(random), this.traits == null);
         fight.me.kit.set(this.mine);
         this.vary(fight.me.kit, random);
         fight.me.aim.speed = (float) this.experienceSpeed;
@@ -115,17 +148,20 @@ public final class RealOpponent implements Dojo.Partner {
         fight.courage = this.courage;
         slot.network = false;
         slot.copied = false;
+        slot.easy = this.ease < 1.0F;
         slot.knowledge = null;
         if (this.traits == null) {
             fight.rival.kit.set(this.theirs);
             this.vary(fight.rival.kit, random);
-            fight.startRival(2.5 + random.nextDouble() * 12.0);
+            this.meet(fight, random);
             int kind = random.nextInt(10);
             // Mostly the copy. The scripts fill in what the copy has not seen, and keep him ready for surprises.
             Style style = kind < 9 ? this.style : Style.random(random);
             boolean master = random.nextFloat() < this.masters;
             slot.network = master || this.copied && kind < 7;
             slot.copied = slot.network && !master;
+            fight.rival.tires = this.kin;
+            fight.me.tires = this.kin;
             slot.human.start(style, random);
             Sparring.applyStyle(fight.rival, style);
             fight.limit = 900;
@@ -133,12 +169,20 @@ public final class RealOpponent implements Dojo.Partner {
         } else {
             int count = this.group == 1 ? 1 : 1 + random.nextInt(this.group);
             for (int i = 0; i < count; i++) {
-                fight.addMob(toughened(varied(this.traits, random), this.toughness), 3.0 + random.nextDouble() * 9.0);
+                fight.addMob(toughened(varied(this.traits, random), this.toughness * this.ease), 3.0 + random.nextDouble() * (this.guns ? 16.0 : 9.0))
+                        .unpredictable(random);
             }
+            Sparring.takeUp(fight.me, random);
+            fight.me.tires = false;
             slot.knowledge = this.traits;
             // Enough time to be careful, also against somebody with a lot of health
             double hits = this.traits.maxHealth * count / Math.max(1.0, this.mine.swordDamage * 0.8);
-            fight.limit = (int) Math.max(this.traits.boss ? 1200 : 700, Math.min(3600.0, hits * 60.0 / Math.max(0.5, this.mine.swordSpeed)));
+            double time = hits * 60.0 / Math.max(0.5, this.mine.swordSpeed);
+            if (this.mine.gun.exists()) {
+                double perTick = (this.mine.gun.damage + this.mine.gun.blast) * 0.3 / Math.max(1.0F, this.mine.gun.interval);
+                time = Math.min(time, this.traits.maxHealth * count * 2.0 / Math.max(0.05, perTick));
+            }
+            fight.limit = (int) Math.max(this.traits.boss ? 1200 : 700, Math.min(3600.0, time));
             fight.begin(this.delay, 3);
         }
     }
@@ -149,6 +193,9 @@ public final class RealOpponent implements Dojo.Partner {
         }
         if (kit.arrows > 0 && random.nextInt(3) == 0) {
             kit.arrows = random.nextInt(kit.arrows + 1);
+        }
+        if (kit.bullets > 0 && random.nextInt(4) == 0) {
+            kit.bullets = random.nextInt(kit.bullets + 1);
         }
         kit.armor = Math.max(0.0F, kit.armor + random.nextInt(3) - 1);
     }
@@ -167,7 +214,7 @@ public final class RealOpponent implements Dojo.Partner {
         if (t.meleeDamage > 0.0F) {
             t.meleeDamage *= 0.85F + random.nextFloat() * 0.3F;
             t.meleeReach = t.meleeReach < 0.0F ? 0.7F + random.nextFloat() * 0.8F : t.meleeReach * (0.92F + random.nextFloat() * 0.3F);
-            t.meleeInterval = t.meleeInterval <= 0.0F ? 20.0F : t.meleeInterval * (0.8F + random.nextFloat() * 0.3F);
+            t.meleeInterval = t.meleeInterval <= 0.0F ? 20.0F : t.meleeInterval * (0.83F + random.nextFloat() * 0.25F);
         }
         if (t.shotDamage < 0.0F) {
             t.shotDamage = 3.0F + random.nextFloat() * 4.0F;

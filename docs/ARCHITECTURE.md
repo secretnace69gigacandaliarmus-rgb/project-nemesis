@@ -19,11 +19,12 @@ How Project Nemesis is built, and why. The short version for players is in the [
 ```mermaid
 flowchart LR
     World[Minecraft world] -->|StateReader, Surveyor, MobLook| Brain
+    Orders[Squads: teams, orders, games] --> Mission
     subgraph Brain[NemesisBrain, 20 times per second]
-        Perceive --> Judge --> Act
+        Mission --> Perceive --> Judge --> Act
     end
     Act -->|fight| Combat[Combat: the network]
-    Act -->|no fight| Hunter[Hunter: path search, food, portals]
+    Act -->|no fight| Hunter[Hunter: path search, posts, food, portals]
     Combat --> Body[Legs and Hands]
     Hunter --> Body
     Body --> World
@@ -46,8 +47,9 @@ flowchart LR
 | `brain.sense` | reads the world for the brain |
 | `hunt` | path search, walking, digging, building, travelling between dimensions |
 | `rival` | who exists, dying and coming back, starter gear |
-| `customization`, `client`, `networking` | editor, skins, brain page |
-| `compat` | hints from other mods about their mobs |
+| `squad` | teams, orders, treasures, games, and what an order means at this moment |
+| `customization`, `client`, `networking` | editor, commander, skins, brain page |
+| `compat` | guns of another mod, hints from other mods about their mobs |
 | `commands`, `config`, `registry`, `events` | what the names say |
 
 `brain.net`, `brain.fight` and `brain.dream` do not use a single Minecraft class. The same code runs in the game and in the
@@ -59,21 +61,23 @@ It is a real neural network, written for this mod in plain Java. No library, no 
 
 ```mermaid
 flowchart LR
-    S[234 senses] --> A[1024 neurons] --> B[1024 neurons]
-    B --> P[256 neurons: region for one opponent] --> O[13 movements, 2 jump, 7 hands, 1 value]
-    B --> M[256 neurons: region for another one] --> O2[same outputs]
+    S[291 senses] --> A[1536 neurons] --> B[1536 neurons]
+    B --> P[512 neurons: region for one opponent] --> O[14 movements, 2 jump, 9 hands, 1 value]
+    B --> M[512 neurons: region for another one] --> O2[same outputs]
 ```
 
-- **Cortex** (`Cortex`): two layers with 1024 neurons each, shared by everything. It turns the situation into features.
-- **Regions** (`Region`): 256 neurons and the outputs. Every opponent gets a region of his own, so learning about one
-  player never damages what he knows about another player or a boss.
-- **Instinct** (`Instinct`): the cortex and three regions (players, mobs, average human) ship with the mod, 2,095,173 values
-  stored in 4 MB. Every mob adds 268,311 values, every player twice as many, because he also keeps a copy of that player.
-- **Senses** (`Senses`): both fighters with health, armor, weapon, speed and recharge, the opponent as he was a reaction time
-  ago, eight directions with walls, holes and water, the next projectile, other enemies, habits of the last seconds, and
-  what he did last.
-- **Decisions**: ten times per second he chooses a movement, whether to jump, and what the hands do (nothing, sword, axe,
-  shield, draw, shoot, heal). Impossible options are removed before he chooses. One decision takes about 0.3 ms.
+- **Cortex** (`Cortex`): two layers with 1536 neurons each, shared by everything. It turns the situation into features.
+- **Regions** (`Region`): 512 neurons and the outputs. Every opponent gets a region of his own, so learning about one
+  player never damages what he knows about another player or a boss. Fights with guns have separate regions, because they
+  have little in common with swords. All other Nemesis share one.
+- **Instinct** (`Instinct`): the cortex and four regions (players, guns, mobs, average human) ship with the mod, 6,010,472
+  values stored in 12 MB. Every mob adds 800,282 values, every player twice as many, because he also keeps a copy of that player.
+- **Senses** (`Senses`): both fighters with health, armor, weapon, speed and recharge, both guns with bullets, sights and scatter,
+  the opponent as he was a reaction time ago, eight directions with walls, holes and water, the next place to hide, the next
+  projectile, friends and other enemies, habits of the last seconds, and what he did last.
+- **Decisions**: ten times per second he chooses a movement (also towards cover), whether to jump, and what the hands do (nothing,
+  sword, axe, shield, draw or aim, shoot, heal, shoot from the hip, reload). Impossible options are removed before he chooses.
+  One decision takes about 0.3 ms.
 
 ### How his instinct was trained
 
@@ -81,11 +85,18 @@ flowchart LR
 
 1. `Fight` simulates fights by the rules of 1.20.1: movement, recharge, critical hits, knockback, armor, shields and axes, bows,
    hunger, water, lava, cliffs. The unit tests compare it with the numbers of the game.
-2. 640 fights run at the same time, against scripted humans of every skill (`Human`, `Style`), against older versions of himself,
-   and against up to six invented mobs or bosses (`Bestiary`).
+2. About 750 fights run at the same time: duels against scripted humans of every skill (`Human`, `Style`) and against older versions
+   of himself, with and without guns, teams of up to four against each other, everybody against everybody, and one to four of them
+   against up to six invented mobs or bosses (`Bestiary`). In teams all of them learn at once.
 3. The learning rule is proximal policy optimization (`Policy.learn`, `Returns`): decisions that went better than expected
-   become more likely. Rewards are damage dealt, damage taken, winning and losing. Wavering costs a little, so he moves like
-   a person and does not twitch.
+   become more likely. Rewards are damage dealt, damage taken, winning and losing, in a team also a part of what the others do.
+   Wavering costs a little, so he moves like a person and does not twitch.
+
+The brain of version 1.0 was the seed: the larger network began as an exact copy of what the smaller one did, with room to grow.
+
+**The shield rule.** Two networks that fight each other find out that nobody can hurt somebody who never lowers his shield, and then
+nothing happens anymore. So his arm gets tired (`ShieldArm`): after 30 ticks without a blow the shield has to come down for a moment. In
+the game this only counts when two Nemesis fight each other. Against humans and monsters he may hold his shield as long as they like.
 
 ### How he learns in the game
 
@@ -102,13 +113,29 @@ lowest priority:
    gets stronger, until both match.
 4. **Practice.** `Dream` fights about 1500 times against this opponent, with the real equipment of both and his real reaction time,
    and improves only the region for him. For mobs and bosses the opponent is built from what he measured: health, speed, damage,
-   reach, time between attacks, projectiles, area attacks. As long as he wins, a small pull back to what he did before
-   (`Policy.stay`) keeps him from changing things that already work. He takes the average of the last while with him, not the last
-   moment, because what he tries out goes up and down.
-5. **Check.** The new region is only used if it is not worse than the old one. An undecided fight against a boss counts as lost,
-   otherwise he learns to run away from it until the time is over.
+   reach, time between attacks, projectiles, area attacks. What nobody can measure differs from fight to fight, so he learns
+   something that works either way: how long it rests after a blow, whether a shield dazes it, whether it throws whoever holds the
+   shield (`Mob.unpredictable`). As long as he wins, a small pull back to what he did before (`Policy.stay`) keeps him from changing
+   things that already work. He takes the average of the last while with him, not the last moment, because what he tries out goes up
+   and down.
+5. **Check.** The new region is only used if his chance has clearly risen, by at least 3 %. An imagined opponent is never exactly
+   like the real one, and 28 comparisons with real fights showed that a practice without a clear result makes him worse. An undecided
+   fight against a boss counts as lost, otherwise he learns to run away from it until the time is over.
 
 He keeps practicing while he is dead, and now and then while he hunts, until he expects to win more than 85 % of the fights.
+
+**Hopeless opponents.** Whoever loses every fight learns nothing, except to run away. If he wins less than a quarter of the first 160
+imagined fights against a monster, it starts again with a third of its strength and gets stronger as soon as he wins most of the fights
+(`Dream.stepByStep`). In the last part it is as strong as the real one, and only these fights count for his chance to win. In the
+beginning he is also drawn to his shield, more than he would choose by himself, and this fades away: who has never raised it at the
+right moment does not find out what it is good for.
+
+**Reality first.** What goes into his brain in the game has to look like what went in while he practiced. A comparison of all 291 senses
+in both worlds showed what was missing: the roar of a ravager was mistaken for a very long bite, monsters that do not move an arm
+seemed to do nothing, and an imagined monster could stand inside of him.
+
+After fights with other Nemesis he practices against himself, at most every ten minutes. One of them cannot learn from recorded
+moments of another one, because they already know how they think.
 
 What he has learned decides **how** he fights. **How well** his body obeys is experience (`Skill`): from level 1 to 20 his reaction
 time, his turning speed and the steadiness of his hand improve, and they end where a very good human ends.
@@ -124,13 +151,70 @@ player who gets hit. `Hands.mayHit` asks for all of this before every hit:
 
 Knockback, pauses between hits, sprinting and hunger follow the normal rules, because he is a normal player.
 
+## Teams, orders and games
+
+- `Squads` knows the teams and all orders. What counts for one of them is, in this order: the game that is running, his own order,
+  the order of his team, the order for everybody. A game never changes the orders below it, so nothing has to be restored afterwards.
+- `Mission` translates an order into what matters at this moment, four times per second: somebody to go after, a place to be
+  (`Post`), and who is a friend or an enemy. How he gets there and how he fights is decided elsewhere.
+- **Friends** are members of the same team, everybody without a team as long as nobody told them to fight each other, and whoever
+  has the same target of an attack. A bodyguard has no friends among those who go after the one he guards. `NemesisPlayer.isAlliedTo`
+  answers for the whole game, so swords, arrows and bullets spare them. Every team is also a team on the scoreboard, for the colors and
+  for other mods.
+- **One target for all**: `Focus` spreads them over several enemies and lets them deal with one strong enemy together. The senses
+  tell the network where friends are, whom they fight, and whether one of them stands in the line of fire.
+- `Treasures` keeps the block and its content while it is carried around. Every way to lose it (death, logging out, explosions, pistons,
+  the end of the session) ends with the block at its place.
+- `Match` is a game: countdown, points, clock, waves of monsters (`Waves`), ranking.
+- **Off** (`Squads.wake`) stops the brain before it thinks. The body stays in the game and is invulnerable, because it could not
+  defend itself.
+
+Whoever strolls, waits or guards breaks nothing on his way. The path search then treats every wall as if it could not be broken
+(`Navigator.walkTo`), and builds only if there is no other way.
+
+### Survival
+
+`Survivor` decides whether to stand and fight or where to run, without knowing any danger by name:
+
+- Monsters are compared with himself and his friends nearby: health, armor and damage of both sides.
+- Where something has hurt him that is no creature, he stays away for a while.
+- Things that move and are neither alive nor from vanilla (a tornado, a wave, a machine) count as dangerous on the line on which
+  they are moving, half a minute ahead. High ground helps.
+- Large things of other mods are often only a point in the world, without a solid body. Such a thing counts as huge: it does harm far
+  around it and on a wide lane.
+- Rising water and spreading lava count more the closer and the higher they are.
+
+He rates 48 places around him, together with the way there, and runs to the best one. If there is none and somebody is right behind him,
+he turns around and fights.
+
+If something huge is too fast for him to leave its lane in time, or if things fall from the sky, he hides in the ground (`Shelter`): eight
+blocks down, a block above his head, and up again when nothing dangerous is left. A hole that turns out to be a bad idea is given up at
+once.
+
+Running only helps against somebody who is slower. So he remembers how fast each kind of monster has come at him, and stands his ground
+against those who are as fast as he is, unless they are far too many. If the first of them is well ahead of the others, he turns around
+and fights that one.
+
+## Guns
+
+`Firearms` is the only thing the rest of the mod knows about guns, and without a gun mod it is empty. `TaczFirearms` fills it for Timeless
+and Classics Zero:
+
+- `Gun` holds the numbers that decide a fight (damage by distance, armor, scatter, rate, magazine, recoil and so on), read from the gun
+  mod together with all attachments. So he can judge guns of any gun pack, also in his practice fights.
+- He pulls the trigger through the functions the server calls when the message of a real player arrives. Magazine, cooldown, spread
+  and scripts of gun packs work as usual. What the game of a real player does by itself, for example working the bolt, `Hands` does for him.
+- `Aim.gun` leads the target, holds against the recoil and fires as soon as the bullet would probably hit, but never through a friend.
+- If another version of the gun mod behaves differently, he goes without guns and the log says why. The world goes on.
+
 ## Hunting
 
-- `Rival.prey` always returns a living player: the one he was set on, otherwise the nearest. Distance does not matter.
+- Distance does not matter. Without a certain target he goes after the nearest player who can be hurt.
 - `OwnChunks` keeps the land around him loaded with its own tickets (3 chunks in every direction by default), because the
   distance a player loads would be far more than he needs.
 - `PathFinder` is an A* search. All costs are ticks, so it compares a detour with digging, bridging or building a pillar. It works
-  in slices of 1.3 ms per tick while he is already walking.
+  in small slices while he is already walking. All of them together get 5 ms per tick (`SearchTime`), so many of them search longer instead
+  of slowing down the server.
 - `Patience` notices when he does not get any closer. Then he searches longer, then he also digs far away from his prey, and at last
   he gives up on this place and tries another one.
 - `Navigator` walks the path: sprinting, jumping, leaping over gaps, climbing, doors, digging with the right tool. In deep water he
@@ -155,8 +239,14 @@ Files carry a version and a checksum and are replaced in one step, so a crash ca
 reported in the log and replaced by his instinct. A damaged entry in a list is skipped, the others stay. The limits are in the
 settings (32 players, 48 kinds of mobs).
 
-Who exists, who is dead and who hunts whom is in `data/projectnemesis_rivals.dat`. The template for new ones is in
+Who exists, who is dead, all teams, orders and treasures are in `data/projectnemesis_rivals.dat`. The template for new ones is in
 `data/projectnemesis_starter.dat`.
+
+Version 1.0 wrote version 1 of these files. Profiles, habits and recorded moments are taken over. What he had practiced does not fit into
+the larger network, so it is dropped and practiced again.
+
+If something goes wrong in his head, for example because of something strange in another mod, the error is written to the log and he
+starts again with a clear mind. If it happens again and again he is switched off, and the world goes on.
 
 ## Mobs of other mods
 
@@ -179,10 +269,11 @@ MobHints.register(new ResourceLocation("mymod", "ogre"), (ogre, traits) -> trait
 The dream thread uses 80 % of one processor core by default and slows down to a quarter of that when a tick of the server takes
 longer than 40 ms.
 
-## Editor and network
+## Editor, commander and network
 
 Clients only draw and ask. `SaveRivalPacket` and `EditorActionPacket` are checked on the server every time (`GearMenu.mayEdit`:
-creative mode or operator). His skin is put where the client keeps the skins of all players (`RivalSkins`), so he looks right
+creative mode or operator), and so is every click in the commander (`CommandPacket`, `CommanderItem.mayCommand`). Its screen shows what
+`Overview` writes twice per second while it is open. His skin is put where the client keeps the skins of all players (`RivalSkins`), so he looks right
 everywhere, also in the player list. Links to private networks are refused.
 
 ## Tests
@@ -190,10 +281,12 @@ everywhere, also in the player list. Links to private networks are refused.
 | Level | Command | What |
 |---|---|---|
 | Unit tests | `./gradlew test` | network, simulator against the real numbers, learning rule, memory, damaged files |
-| World tests | `./gradlew runGameTestServer` | body, hunting, building, fights, dying, saving on a running server |
+| World tests | `./gradlew runGameTestServer` | body, hunting, building, fights, dying, saving, teams, treasures and games on a running server |
 | Proof | `./gradlew runGameTestServer -Pproof` | the same opponent before and after practicing |
 | Hunts | `./gradlew runGameTestServer -Pwild=12` | players hidden in a normal world: on the surface, in closed rooms under the ground and the sea, on towers |
 | Server | `tools/server-test.sh <jar>` | the finished jar on a real Forge server, with a restart |
-| Client | `./gradlew runPhotoClient` | plays against him, measures his reach on the screen, clicks through the editor |
+| Guns | `tools/gun-test.sh <jars>` | the finished jar with the real gun mod on a real Forge server: every gun, targets, team battles, a horde |
+| Client | `./gradlew runPhotoClient` | plays against him, measures his reach on the screen, clicks through the editor and the commander |
+| Measuring | `./gradlew runGameTestServer -Pmeasure` | not a test: repeats fights between equals, fleeing and a crowd, and writes down how long everything takes |
 
 GitHub runs all of them for every push. Screenshots and the jar end up on the branch `test-results`.

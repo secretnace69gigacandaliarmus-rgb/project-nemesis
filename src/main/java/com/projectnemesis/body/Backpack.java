@@ -2,6 +2,7 @@ package com.projectnemesis.body;
 
 import com.google.common.collect.Multimap;
 import com.projectnemesis.brain.fight.Kit;
+import com.projectnemesis.compat.Firearms;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.server.level.ServerPlayer;
@@ -51,10 +52,12 @@ public final class Backpack {
     private int sword = NONE;
     private int axe = NONE;
     private int bow = NONE;
+    private int gun = NONE;
     private int heal = NONE;
     private int food = NONE;
     private int block = NONE;
     private int arrows;
+    private int bullets;
     private int blocks;
     private int heals;
     private int seen = -1;
@@ -72,11 +75,12 @@ public final class Backpack {
         }
         this.seen = inventory.getTimesChanged();
         this.age = this.player.tickCount;
-        this.sword = this.axe = this.bow = this.heal = this.food = this.block = NONE;
-        this.arrows = this.blocks = this.heals = 0;
+        this.sword = this.axe = this.bow = this.gun = this.heal = this.food = this.block = NONE;
+        this.arrows = this.bullets = this.blocks = this.heals = 0;
         double bestSword = 0.0;
         double bestAxe = 0.0;
         double bestBow = 0.0;
+        double bestGun = 0.0;
         double bestHeal = 0.0;
         double bestFood = 0.0;
         double bestBlock = 0.0;
@@ -87,6 +91,14 @@ public final class Backpack {
             }
             if (stack.getItem() instanceof ArrowItem) {
                 this.arrows += stack.getCount();
+                continue;
+            }
+            if (Firearms.get().isGun(stack)) {
+                double firepower = this.firepower(stack);
+                if (firepower > bestGun) {
+                    bestGun = firepower;
+                    this.gun = slot;
+                }
                 continue;
             }
             double damage = damage(stack);
@@ -132,10 +144,28 @@ public final class Backpack {
                 }
             }
         }
+        if (this.gun != NONE) {
+            this.bullets = Firearms.get().reserve(this.player, inventory.getItem(this.gun));
+        }
         if (this.player.getOffhandItem().getItem() instanceof ArrowItem) {
             this.arrows += this.player.getOffhandItem().getCount();
         }
         this.describe();
+    }
+
+    /** What a gun is worth at a usual distance. Without a single bullet it is worth nothing. */
+    private double firepower(ItemStack stack) {
+        Firearms firearms = Firearms.get();
+        int bullets = firearms.loaded(stack) + firearms.reserve(this.player, stack);
+        if (bullets == 0) {
+            return 0.0;
+        }
+        Kit probe = new Kit();
+        firearms.describe(stack, this.player, probe.gun);
+        double perSecond = 20.0 * probe.gun.taken(12.0, new Kit()) / Math.max(1.0F, probe.gun.interval);
+        // A magazine that is empty after a moment is worth less than one that lasts for the whole fight
+        double lasts = Math.min(1.0, bullets * probe.gun.taken(12.0, new Kit()) / 40.0);
+        return Math.sqrt(perSecond) * (0.3 + 0.7 * lasts) + (stack == this.player.getMainHandItem() ? 0.5 : 0.0);
     }
 
     public void forget() {
@@ -155,6 +185,23 @@ public final class Backpack {
     public int bow() {
         this.refresh();
         return this.arrows > 0 ? this.bow : NONE;
+    }
+
+    /** A gun with bullets, or {@link #NONE}. */
+    public int gun() {
+        this.refresh();
+        return this.gun;
+    }
+
+    /** Bullets in the magazine of his gun, also while it is in the backpack. */
+    public int loaded() {
+        int slot = this.gun();
+        return slot == NONE ? 0 : Firearms.get().loaded(this.player.getInventory().getItem(slot));
+    }
+
+    /** Whether he can hit somebody who is far away. */
+    public boolean shoots() {
+        return this.gun() != NONE || this.bow() != NONE;
     }
 
     /** Works in the middle of a fight, for example a golden apple. Without one of those, any food. */
@@ -202,7 +249,10 @@ public final class Backpack {
             k.axeSpeed = (float) speed(inventory.getItem(this.axe));
         }
         k.shield = isShield(this.player.getOffhandItem());
-        if (this.bow != NONE && this.arrows > 0) {
+        if (this.gun != NONE) {
+            Firearms.get().describe(inventory.getItem(this.gun), this.player, k.gun);
+            k.bullets = this.bullets;
+        } else if (this.bow != NONE && this.arrows > 0) {
             describeBow(inventory.getItem(this.bow), k);
             k.arrows = this.arrows;
         }
@@ -503,6 +553,12 @@ public final class Backpack {
         }
         if (stack.getItem() instanceof ProjectileWeaponItem) {
             return this.bow == NONE || shotDamage(stack) > shotDamage(inventory.getItem(this.bow));
+        }
+        if (Firearms.get().isGun(stack)) {
+            return this.gun == NONE || this.firepower(stack) > this.firepower(inventory.getItem(this.gun)) * 1.15;
+        }
+        if (Firearms.get().isAmmo(stack)) {
+            return this.gun != NONE && this.bullets < this.kit.gun.magazine * 8 && Firearms.get().isAmmoFor(inventory.getItem(this.gun), stack);
         }
         if (stack.is(Items.TOTEM_OF_UNDYING) || stack.is(Items.ENDER_PEARL) || healing(stack) > 0.0) {
             return true;

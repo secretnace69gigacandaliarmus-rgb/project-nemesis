@@ -10,8 +10,10 @@ import com.projectnemesis.brain.dream.Returns;
 import com.projectnemesis.brain.fight.Choice;
 import com.projectnemesis.brain.fight.Kit;
 import com.projectnemesis.brain.fight.Senses;
+import com.projectnemesis.brain.fight.Situation;
 import com.projectnemesis.brain.fight.Traits;
 import com.projectnemesis.brain.net.Cortex;
+import com.projectnemesis.brain.net.Half;
 import com.projectnemesis.brain.net.Region;
 import org.junit.jupiter.api.Test;
 
@@ -101,7 +103,7 @@ class LearningTest {
     @Test
     void theInstinctIsCompleteAndGetsBetterAgainstOneOpponent() {
         Instinct instinct = Instinct.get();
-        assertTrue(instinct.size() > 2_000_000);
+        assertTrue(instinct.size() > 6_000_000);
         Kit kit = new Kit();
         kit.swordDamage = 6;
         kit.swordSpeed = 1.6F;
@@ -115,10 +117,41 @@ class LearningTest {
         dream.run(6000, () -> false);
         assertTrue(dream.fights() > 20 && dream.decisions() >= 6000);
         float changed = 0;
-        for (int i = 0; i < 1000; i++) {
-            changed += Math.abs(dream.learned().output.weights[i] - instinct.mob.output.weights[i]);
+        for (int i = 0; i < Region.HIDDEN; i++) {
+            for (int j = 0; j < Policy.SIZE; j++) {
+                changed += Math.abs(dream.learned().output.weights[i][j] - instinct.mob.output.weights[i][j]);
+            }
         }
         assertTrue(changed > 0, "Nothing was learned");
+    }
+
+    /** Whoever loses every fight only learns to run away. */
+    @Test
+    void beginsWithAWeakerVersionOfSomebodyFarTooStrong() {
+        Instinct instinct = Instinct.get();
+        Kit kit = new Kit();
+        kit.swordDamage = 6;
+        kit.swordSpeed = 1.6F;
+        Traits monster = new Traits();
+        monster.width = 1.95F;
+        monster.height = 2.2F;
+        monster.maxHealth = 300;
+        monster.knockbackResistance = 0.75F;
+        monster.speed = 0.27F;
+        monster.meleeDamage = 18;
+        monster.meleeReach = 2.8F;
+        monster.meleeInterval = 20;
+        int length = 24_000;
+        RealOpponent opponent = RealOpponent.mob(kit, 30, 2, 4, 1, monster, 1, 5);
+        Dream dream = new Dream(instinct.cortex, instinct.mob, null, null, opponent, 5).stepByStep(opponent, length);
+        float weakest = 1.0F;
+        while (dream.decisions() < length) {
+            dream.run(dream.decisions() + 1536, () -> false);
+            weakest = Math.min(weakest, opponent.ease());
+        }
+        assertTrue(dream.before() < 0.1F, "He wins " + dream.before() + " of the fights from the beginning");
+        assertTrue(weakest < 0.5F, "It never got weaker: " + weakest);
+        assertEquals(1.0F, opponent.ease(), "He has finished with somebody weaker than the real one");
     }
 
     @Test
@@ -129,6 +162,8 @@ class LearningTest {
         Dreamer.Result better = new Dreamer.Result(null, 1500, 0.4F, 0.7F, null, null, 1.0F);
         assertTrue(better.helped());
         assertEquals(0.7F, better.chance());
+        assertTrue(!new Dreamer.Result(null, 1500, 0.82F, 0.83F, null, null, 1.0F).helped(), "That may be chance");
+        assertTrue(new Dreamer.Result(null, 1500, 0.0F, 0.0F, null, null, 1.0F).helped(), "Against a weaker one he did learn something");
     }
 
     /** Somebody who always does the same thing should be easy to predict. */
@@ -194,9 +229,58 @@ class LearningTest {
         assertEquals(19.0F, oldest);
     }
 
+    /** Version 1.0 had fewer moves and fewer things to do with the hands, so everything behind them was somewhere else. */
+    @Test
+    void momentsOfAnOlderVersionStayUseful() throws IOException {
+        Situation then = new Situation();
+        then.me.health = 13.0F;
+        then.lastMove = 5;
+        then.lastJump = 1;
+        then.lastHand = 3;
+        then.turnSpeed = 40.0F;
+        then.jitter = 1.0F;
+        float[] now = new float[Senses.SIZE];
+        Senses.write(then, now, 0);
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        DataOutputStream out = new DataOutputStream(bytes);
+        out.writeInt(Senses.OLD_SIZE);
+        out.writeInt(1);
+        out.writeLong(1);
+        float[] old = new float[Senses.OLD_SIZE];
+        int known = 0;
+        for (int i = 0; i < Senses.SIZE; i++) {
+            if (Senses.before(i) >= 0) {
+                old[Senses.before(i)] = now[i];
+                known++;
+            }
+        }
+        assertEquals(228, known, "Every sense of the old version has exactly one place");
+        for (float value : old) {
+            out.writeShort(Half.fromFloat(value));
+        }
+        out.writeInt(0x1FFF | 3 << 16);
+        out.writeInt(0x7F);
+        out.writeInt(5 | 1 << 8 | 3 << 16);
+        Records records = Records.read(new DataInputStream(new ByteArrayInputStream(bytes.toByteArray())), 10);
+        float[] view = new float[Senses.SIZE];
+        records.view(0, view, 0);
+        for (int i = 0; i < Senses.SIZE; i++) {
+            assertEquals(Senses.before(i) >= 0 ? now[i] : 0.0F, view[i], 0.002F, "sense " + i);
+        }
+        assertEquals(5, records.move(0));
+        assertEquals(3, records.hand(0));
+        // How fast he turns comes last, so it would be the first to end up in the wrong place
+        float[] other = new float[Senses.SIZE];
+        then.turnSpeed = 20.0F;
+        Senses.write(then, other, 0);
+        for (int i = 0; i < Senses.SIZE; i++) {
+            assertTrue(other[i] == now[i] || Senses.before(i) == 226, "sense " + i);
+        }
+    }
+
     @Test
     void aDamagedBrainFileIsNoticed() throws IOException {
-        Instinct small = new Instinct(new Cortex(Senses.SIZE), Instinct.emptyRegion(), Instinct.emptyRegion(), Instinct.emptyRegion());
+        Instinct small = new Instinct(new Cortex(Senses.SIZE), Instinct.emptyRegion(), Instinct.emptyRegion(), Instinct.emptyRegion(), Instinct.emptyRegion());
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         small.write(bytes);
         byte[] data = bytes.toByteArray();

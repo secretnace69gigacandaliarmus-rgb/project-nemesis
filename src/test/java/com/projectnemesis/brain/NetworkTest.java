@@ -18,10 +18,10 @@ class NetworkTest {
     @Test
     void multipliesLikeOnPaper() {
         float[] out = new float[4];
-        new Kernel().forward(new float[]{1, 2, 0, 3}, 0, new float[]{5, 6, 7, 8}, out, 0, 2, 2, 2);
+        new Kernel().forward(new float[]{1, 2, 0, 3}, 0, new float[][]{{5, 6}, {7, 8}}, out, 0, 2, 2, 2);
         assertArrayEquals(new float[]{19, 22, 21, 24}, out);
         float[] back = new float[4];
-        new Kernel().backward(new float[]{1, 0, 0, 1}, new float[]{5, 6, 7, 8}, back, 2, 2, 2);
+        new Kernel().backward(new float[]{1, 0, 0, 1}, new float[][]{{5, 6}, {7, 8}}, back, 2, 2, 2);
         assertArrayEquals(new float[]{5, 7, 6, 8}, back);
     }
 

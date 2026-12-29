@@ -1,10 +1,12 @@
 package com.projectnemesis.commands;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
 import com.projectnemesis.body.NemesisPlayer;
 import com.projectnemesis.brain.BrainReport;
@@ -12,23 +14,38 @@ import com.projectnemesis.brain.Learning;
 import com.projectnemesis.brain.memory.MobProfile;
 import com.projectnemesis.brain.memory.PlayerProfile;
 import com.projectnemesis.config.NemesisConfig;
+import com.projectnemesis.customization.CommanderItem;
 import com.projectnemesis.hunt.Hunter;
+import com.projectnemesis.networking.CommanderPacket;
+import com.projectnemesis.networking.ModNetwork;
 import com.projectnemesis.rival.Rival;
 import com.projectnemesis.rival.Rivals;
+import com.projectnemesis.squad.Duty;
+import com.projectnemesis.squad.Group;
+import com.projectnemesis.squad.Match;
+import com.projectnemesis.squad.Order;
+import com.projectnemesis.squad.Squad;
+import com.projectnemesis.squad.Squads;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 
+import javax.annotation.Nullable;
 import java.util.Comparator;
 import java.util.Locale;
+import java.util.stream.Stream;
 
 /**
  * {@code /nemesis}, for operators. Everything can be written with the name of a Nemesis at the end, without it the first
@@ -73,7 +90,179 @@ public final class NemesisCommand {
             Rivals.get(context.getSource().getServer()).saveMemories(false);
             return tell(context.getSource(), line("reloaded", NemesisConfig.DIFFICULTY.get().name().toLowerCase(Locale.ROOT)));
         }));
+        root.then(Commands.literal("menu").executes(context -> {
+            ServerPlayer player = context.getSource().getPlayerOrException();
+            ModNetwork.sendToPlayer(player, CommanderPacket.open(player, CommanderItem.groupOf(player)));
+            return 1;
+        }));
+        root.then(wake("off", false));
+        root.then(wake("on", true));
+        root.then(orders());
+        root.then(teams());
+        root.then(games());
         dispatcher.register(root);
+    }
+
+    // ------------------------------------------------------------------ Teams, orders and games
+
+    private static final String WHO = "who";
+    private static final String ALL = "all";
+    private static final SimpleCommandExceptionType NOBODY = new SimpleCommandExceptionType(Component.translatable("message.projectnemesis.nobody"));
+    private static final SimpleCommandExceptionType NO_TEAM = new SimpleCommandExceptionType(Component.translatable("command.projectnemesis.no_team"));
+
+    /** Everybody, a team or a single one. */
+    private static final SuggestionProvider<CommandSourceStack> GROUPS = (context, builder) -> {
+        Squads squads = Squads.get(context.getSource().getServer());
+        return SharedSuggestionProvider.suggest(Stream.concat(Stream.of(ALL), Stream.concat(squads.all().stream().map(NemesisCommand::word),
+                squads.rivals().all().stream().map(rival -> StringArgumentType.escapeIfRequired(rival.name())))), builder);
+    };
+    private static final SuggestionProvider<CommandSourceStack> TEAMS = (context, builder) -> SharedSuggestionProvider.suggest(
+            Squads.get(context.getSource().getServer()).all().stream().map(NemesisCommand::word), builder);
+
+    /** The server does not know the language of a player, so a team without a name of its own is called by the English name of its color. */
+    private static String word(Squad squad) {
+        return StringArgumentType.escapeIfRequired(squad.ownName().isEmpty() ? squad.color().getName() : squad.ownName());
+    }
+
+    private static Group group(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        String name = StringArgumentType.getString(context, WHO);
+        Squads squads = Squads.get(context.getSource().getServer());
+        if (name.equalsIgnoreCase(ALL)) {
+            return Group.ALL;
+        }
+        Squad squad = squads.byName(name);
+        if (squad != null) {
+            return Group.of(squad);
+        }
+        Rival rival = squads.rivals().byName(name);
+        if (rival == null) {
+            throw NOBODY.create();
+        }
+        return Group.of(rival);
+    }
+
+    private static Squad team(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        Squad squad = Squads.get(context.getSource().getServer()).byName(StringArgumentType.getString(context, "team"));
+        if (squad == null) {
+            throw NO_TEAM.create();
+        }
+        return squad;
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> wake(String word, boolean awake) {
+        return Commands.literal(word).executes(context -> wake(context.getSource(), Group.ALL, awake))
+                .then(Commands.argument(WHO, StringArgumentType.string()).suggests(GROUPS).executes(context -> wake(context.getSource(), group(context), awake)));
+    }
+
+    private static int wake(CommandSourceStack source, Group group, boolean awake) {
+        Squads squads = Squads.get(source.getServer());
+        squads.wake(group, awake);
+        return tell(source, line(awake ? "on" : "off", CommanderItem.name(squads, group)));
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> orders() {
+        var who = Commands.argument(WHO, StringArgumentType.string()).suggests(GROUPS);
+        for (Duty duty : Duty.values()) {
+            var word = Commands.literal(duty.name().toLowerCase(Locale.ROOT));
+            if (duty != Duty.ATTACK) {
+                word.executes(context -> order(context, duty, null));
+            }
+            if (duty == Duty.HUNT || duty == Duty.ATTACK || duty == Duty.GUARD) {
+                word.then(Commands.argument("target", EntityArgument.entity()).executes(context -> order(context, duty, EntityArgument.getEntity(context, "target"))));
+            }
+            who.then(word);
+        }
+        return Commands.literal("order").then(who);
+    }
+
+    private static int order(CommandContext<CommandSourceStack> context, Duty duty, @Nullable Entity target) throws CommandSyntaxException {
+        CommandSourceStack source = context.getSource();
+        Group group = group(context);
+        if (target == null && duty == Duty.GUARD) {
+            target = source.getPlayerOrException();
+        }
+        if (target != null && !(target instanceof LivingEntity)) {
+            throw NOBODY.create();
+        }
+        Order order = target == null ? Order.of(duty) : Order.about(duty, target);
+        Squads squads = Squads.get(source.getServer());
+        squads.command(group, order);
+        return tell(source, Component.translatable("message.projectnemesis.ordered", CommanderItem.name(squads, group), order.describe()));
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> teams() {
+        var root = Commands.literal("team");
+        root.then(Commands.literal("list").executes(context -> {
+            Squads squads = Squads.get(context.getSource().getServer());
+            if (squads.all().isEmpty()) {
+                return tell(context.getSource(), line("team.none"));
+            }
+            squads.all().forEach(squad -> tell(context.getSource(), line("team.line", squad.displayName(),
+                    squads.rivals().all().stream().filter(rival -> rival.squad() == squad.id()).count(), squad.players().size(), squad.order().describe())));
+            return squads.all().size();
+        }));
+        root.then(Commands.literal("new").executes(context -> {
+            Squad squad = Squads.get(context.getSource().getServer()).create();
+            return squad == null ? 0 : tell(context.getSource(), line("team.new", squad.displayName()));
+        }));
+        root.then(Commands.literal("split").then(Commands.argument("teams", IntegerArgumentType.integer(2, Squad.COLORS.size())).executes(context -> {
+            int count = Squads.get(context.getSource().getServer()).split(IntegerArgumentType.getInteger(context, "teams")).size();
+            return tell(context.getSource(), line("team.split", count));
+        })));
+        root.then(Commands.literal("remove").then(Commands.argument("team", StringArgumentType.string()).suggests(TEAMS).executes(context -> {
+            Squad squad = team(context);
+            Component name = squad.displayName();
+            Squads.get(context.getSource().getServer()).remove(squad);
+            return tell(context.getSource(), line("team.removed", name));
+        })));
+        root.then(Commands.literal("base").then(Commands.argument("team", StringArgumentType.string()).suggests(TEAMS).executes(context -> {
+            Squad squad = team(context);
+            BlockPos pos = BlockPos.containing(context.getSource().getPosition());
+            Squads.get(context.getSource().getServer()).base(squad, GlobalPos.of(context.getSource().getLevel().dimension(), pos));
+            return tell(context.getSource(), line("team.base", squad.displayName(), pos.toShortString()));
+        })));
+        root.then(Commands.literal("join").then(Commands.argument("team", StringArgumentType.string()).suggests(TEAMS)
+                .then(Commands.argument("members", EntityArgument.players()).executes(context -> join(context, team(context))))));
+        root.then(Commands.literal("leave").then(Commands.argument("members", EntityArgument.players()).executes(context -> join(context, null))));
+        return root;
+    }
+
+    /** Nemesis are players as well, so both can be chosen the same way. */
+    private static int join(CommandContext<CommandSourceStack> context, @Nullable Squad squad) throws CommandSyntaxException {
+        Squads squads = Squads.get(context.getSource().getServer());
+        for (ServerPlayer player : EntityArgument.getPlayers(context, "members")) {
+            if (player instanceof NemesisPlayer nemesis) {
+                squads.join(nemesis.rival(), squad);
+            } else {
+                squads.join(player, squad);
+            }
+            tell(context.getSource(), squad == null ? line("team.left", player.getDisplayName()) : line("team.joined", player.getDisplayName(), squad.displayName()));
+        }
+        return 1;
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> games() {
+        var start = Commands.literal("start");
+        for (Match.Mode mode : Match.Mode.values()) {
+            start.then(Commands.literal(mode.name().toLowerCase(Locale.ROOT)).executes(context -> play(context, mode, 10))
+                    .then(Commands.argument("minutes", IntegerArgumentType.integer(0, 600))
+                            .executes(context -> play(context, mode, IntegerArgumentType.getInteger(context, "minutes")))));
+        }
+        return Commands.literal("game").then(start).then(Commands.literal("stop").executes(context -> {
+            Squads.get(context.getSource().getServer()).stopMatch();
+            return tell(context.getSource(), line("game.stopped"));
+        }));
+    }
+
+    private static int play(CommandContext<CommandSourceStack> context, Match.Mode mode, int minutes) {
+        int goal = mode == Match.Mode.TREASURE ? 3 : mode == Match.Mode.SURVIVAL ? 0 : 10;
+        Component problem = Match.start(Squads.get(context.getSource().getServer()), new Match.Rules(mode, minutes, goal, mode != Match.Mode.SURVIVAL, Group.ALL, "", false),
+                context.getSource().getPlayer());
+        if (problem != null) {
+            context.getSource().sendFailure(problem);
+            return 0;
+        }
+        return tell(context.getSource(), line("game.started", Component.translatable(mode.key())));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> about(String word, Action action) {
@@ -127,12 +316,12 @@ public final class NemesisCommand {
 
     private static int hunt(CommandContext<CommandSourceStack> context, Rival rival) throws CommandSyntaxException {
         CommandSourceStack source = context.getSource();
-        if (rival == null || !(EntityArgument.getEntity(context, "target") instanceof LivingEntity target) || target instanceof NemesisPlayer) {
+        if (rival == null || !(EntityArgument.getEntity(context, "target") instanceof LivingEntity target) || target.getUUID().equals(rival.id())) {
             source.sendFailure(Component.translatable("message.projectnemesis.nobody"));
             return 0;
         }
         rival.hunt(target);
-        Rivals.get(source.getServer()).setDirty();
+        Squads.get(source.getServer()).changed();
         return tell(source, Component.translatable("message.projectnemesis.set_on", Rivals.displayName(rival), target.getDisplayName()));
     }
 

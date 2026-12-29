@@ -29,11 +29,11 @@ import java.util.Map;
  * along it: sprinting, jumping, digging, building bridges, opening doors.
  */
 public final class Navigator {
-    private static final long SLICE_NANOS = 1_300_000L;
     private static final int FIRST_LIMIT = 700;
     /** For every level of {@link Patience}. */
     private static final int[] LIMITS = {2600, 9000, 9000, 24_000};
     private static final int STUCK_TICKS = 50;
+    private static final int AVOID_TICKS = 20 * 40;
     private static final int SHORT_OF_AIR = 120;
     private static final int ENOUGH_AIR = 295;
     /** Before it gets that far he comes up while swimming. */
@@ -55,8 +55,18 @@ public final class Navigator {
     private int plannedAt = -100;
     private int sinceProgress;
     private int failures;
+    /** How often he had to stop because he does not want to break something. */
+    private int refusals;
+    /** Places where he got stuck, how often, and those he avoids for a while because of that. */
+    private final Map<BlockPos, Integer> stuckAt = new HashMap<>();
+    private final Map<BlockPos, Integer> avoided = new HashMap<>();
     private final Patience patience = new Patience();
     private int doorPause;
+    private boolean careful;
+    /** He is locked in and digs himself out, even if he does not break anything otherwise. */
+    private int freeing;
+    private int locked;
+    private int lockChecked;
     private boolean working;
     private boolean gasping;
     private int waited;
@@ -69,6 +79,15 @@ public final class Navigator {
         this.player = player;
         this.legs = player.legs();
         this.hands = player.hands();
+    }
+
+    /** A new goal has nothing to do with what went wrong before. */
+    public void startOver() {
+        this.stop();
+        this.plannedAt = -100;
+        this.failures = 0;
+        this.refusals = 0;
+        this.patience.forget();
     }
 
     /** Forgets the current way, for example because a fight begins. */
@@ -97,10 +116,33 @@ public final class Navigator {
      * @return false if he has no way at the moment
      */
     public boolean goTo(BlockPos goal, double radius, boolean hurry, boolean sneak) {
+        return this.go(goal, radius, hurry, sneak, false);
+    }
+
+    /** The same for somebody who has no reason to break anything. He uses doors, and only builds if there is no other way. */
+    public boolean walkTo(BlockPos goal, double radius, boolean hurry) {
+        return this.go(goal, radius, hurry, false, true);
+    }
+
+    private boolean go(BlockPos goal, double radius, boolean hurry, boolean sneak, boolean wantsCare) {
+        this.freeing = Math.max(0, this.freeing - 1);
+        if (wantsCare && this.freeing == 0 && this.path == null && this.player.tickCount - this.lockChecked >= 40) {
+            this.lockChecked = this.player.tickCount;
+            this.locked = this.lockedIn() ? this.locked + 1 : 0;
+            if (this.locked >= 3) {
+                this.locked = 0;
+                this.freeing = 300;
+            }
+        }
+        boolean careful = wantsCare && this.freeing == 0;
+        if (careful != this.careful) {
+            this.careful = careful;
+            this.startOver();
+        }
         if (this.catchBreath()) {
             return true;
         }
-        this.patience.watch(this.player.blockPosition(), goal, 1);
+        this.patience.watch(Hunter.cell(this.player), goal, 1);
         this.plan(goal, radius);
         if (this.doorPause > 0) {
             this.doorPause--;
@@ -115,6 +157,22 @@ public final class Navigator {
         }
         this.follow(hurry, sneak);
         return this.path != null;
+    }
+
+    /** In a hole that is not larger than himself, for example the one in which he has hidden. */
+    private boolean lockedIn() {
+        BlockPos feet = Hunter.cell(this.player);
+        for (Direction side : Direction.Plane.HORIZONTAL) {
+            BlockPos next = feet.relative(side);
+            // blocks() is false for doors as well
+            boolean low = !this.blocks(next.below()) && !this.blocks(next);
+            boolean level = !this.blocks(next) && !this.blocks(next.above());
+            boolean high = !this.blocks(next.above()) && !this.blocks(next.above(2)) && !this.blocks(feet.above(2));
+            if (low || level || high) {
+                return false;
+            }
+        }
+        return this.player.onGround();
     }
 
     /** Ticks he has spent without a way, for tests. */
@@ -147,7 +205,7 @@ public final class Navigator {
         }
         if (this.rescue % 100 == 99 && NemesisConfig.DEBUG.get()) {
             ProjectNemesis.LOGGER.info("{} at {}: still without air, {} left, {} steps. {}", this.player.getGameProfile().getName(), this.player.position(), air, this.toAir.size(),
-                    this.describe(this.toAir.isEmpty() ? this.player.blockPosition().above() : this.toAir.get(0)));
+                    this.describe(this.toAir.isEmpty() ? Hunter.cell(this.player).above() : this.toAir.get(0)));
         }
         // If the way he has found does not help, straight up is always worth a try
         boolean lost = ++this.rescue > 90 && this.rescue / 60 % 2 == 0;
@@ -169,10 +227,10 @@ public final class Navigator {
 
     /** The shortest way through water to a place where his head is in the air. Empty if there is none nearby. */
     private List<BlockPos> searchAir() {
-        Terrain terrain = new Terrain(this.player);
+        Terrain terrain = new Terrain(this.player, false);
         Map<BlockPos, BlockPos> from = new HashMap<>();
         ArrayDeque<BlockPos> open = new ArrayDeque<>();
-        BlockPos start = this.player.blockPosition();
+        BlockPos start = Hunter.cell(this.player);
         from.put(start, start);
         open.add(start);
         while (!open.isEmpty() && from.size() < 2500) {
@@ -199,7 +257,7 @@ public final class Navigator {
 
     private void plan(BlockPos goal, double radius) {
         if (this.search != null) {
-            if (this.search.search(SLICE_NANOS)) {
+            if (this.search.search(SearchTime.slice(this.player.server))) {
                 this.take(this.search.result());
                 this.search = null;
             }
@@ -211,7 +269,7 @@ public final class Navigator {
             needed = age > Math.min(60, 4 * this.failures);
         } else {
             double moved = Math.sqrt(this.path.goal().distSqr(goal));
-            double away = Math.sqrt(this.player.blockPosition().distSqr(goal));
+            double away = Math.sqrt(Hunter.cell(this.player).distSqr(goal));
             // When it gets difficult he follows a way to its end, instead of changing his mind halfway
             boolean ending = !this.path.complete() && this.path.size() - this.index < (this.patience.level() == 0 ? 14 : 3);
             needed = age > 10 && (ending || moved > Math.max(1.5, away * 0.15)) && !this.working;
@@ -219,7 +277,10 @@ public final class Navigator {
         if (!needed || !this.player.onGround() && !this.player.isInWater() && !this.player.onClimbable()) {
             return;
         }
-        Terrain terrain = new Terrain(this.player);
+        Terrain terrain = new Terrain(this.player, this.careful);
+        this.avoided.values().removeIf(until -> until < this.player.tickCount);
+        this.avoided.keySet().forEach(terrain::forbid);
+        int blocks = this.careful && this.failures < 3 ? 0 : this.hands.backpack().blockCount();
         BlockPos start = this.standing(terrain);
         this.searchJoins = -1;
         if (this.path != null) {
@@ -234,15 +295,15 @@ public final class Navigator {
         this.searchGoal = goal.immutable();
         int level = this.patience.level();
         int limit = level == 0 && this.path == null ? FIRST_LIMIT : LIMITS[level];
-        this.search = new PathFinder(terrain, start, goal, radius, this.hands.backpack().blockCount(), limit, this.player.getAirSupply(), this.patience);
-        if (this.path == null && this.search.search(SLICE_NANOS * 3)) {
+        this.search = new PathFinder(terrain, start, goal, radius, blocks, limit, this.player.getAirSupply(), this.patience);
+        if (this.path == null && this.search.search(SearchTime.slice(this.player.server) * 3)) {
             this.take(this.search.result());
             this.search = null;
         }
     }
 
     private BlockPos standing(Terrain terrain) {
-        BlockPos feet = this.player.blockPosition();
+        BlockPos feet = Hunter.cell(this.player);
         if (!terrain.stands(feet.getX(), feet.getY(), feet.getZ()) && this.player.onGround()) {
             BlockPos on = this.player.getOnPos().above();
             if (terrain.stands(on.getX(), on.getY(), on.getZ())) {
@@ -258,10 +319,10 @@ public final class Navigator {
                 this.failures++;
                 this.path = null;
                 if (this.searchGoal != null) {
-                    this.patience.raise(this.player.blockPosition(), this.searchGoal);
+                    this.patience.raise(Hunter.cell(this.player), this.searchGoal);
                 }
                 if (NemesisConfig.DEBUG.get()) {
-                    ProjectNemesis.LOGGER.info("{} at {}: no way, {} times in a row", this.player.getGameProfile().getName(), this.player.blockPosition().toShortString(), this.failures);
+                    ProjectNemesis.LOGGER.info("{} at {}: no way, {} times in a row", this.player.getGameProfile().getName(), Hunter.cell(this.player).toShortString(), this.failures);
                 }
             }
             return;
@@ -276,11 +337,11 @@ public final class Navigator {
             this.path = found;
             this.index = this.nearest(found);
         }
-        if (found.complete()) {
+        if (found.complete() && this.refusals == 0) {
             this.failures = 0;
         }
         if (NemesisConfig.DEBUG.get()) {
-            ProjectNemesis.LOGGER.info("{} at {}: way to {}, {}, {} steps: {}", this.player.getGameProfile().getName(), this.player.blockPosition().toShortString(),
+            ProjectNemesis.LOGGER.info("{} at {}: way to {}, {}, {} steps: {}", this.player.getGameProfile().getName(), Hunter.cell(this.player).toShortString(),
                     found.goal().toShortString(), found.complete() ? "complete" : "part of it", found.size(), found.describe());
         }
         this.sinceProgress = 0;
@@ -289,7 +350,7 @@ public final class Navigator {
     /** The blocks around him and where he wants to go, for the log. */
     private String describe(BlockPos next) {
         StringBuilder text = new StringBuilder();
-        for (BlockPos column : new BlockPos[]{this.player.blockPosition(), next}) {
+        for (BlockPos column : new BlockPos[]{Hunter.cell(this.player), next}) {
             text.append(column.toShortString()).append(':');
             for (int y = 2; y >= -1; y--) {
                 BlockState state = this.player.level().getBlockState(column.above(y));
@@ -346,6 +407,7 @@ public final class Navigator {
         if (this.index >= way.size()) {
             boolean complete = way.complete();
             this.path = null;
+            this.refusals = 0;
             if (!complete) {
                 // He is as close as this way leads, so he looks for the next one at once
                 this.plannedAt = -100;
@@ -355,6 +417,7 @@ public final class Navigator {
         }
         if (++this.sinceProgress > STUCK_TICKS && !this.working || this.sinceProgress > 600) {
             this.failures++;
+            this.remember(way.get(this.index).pos());
             if (NemesisConfig.DEBUG.get()) {
                 ProjectNemesis.LOGGER.info("{} at {}: stuck on the way to {}. {}", this.player.getGameProfile().getName(), this.player.position(), way.get(this.index),
                         this.describe(way.get(this.index).pos()));
@@ -367,9 +430,20 @@ public final class Navigator {
         this.carryOut(way.get(this.index), hurry, sneak);
     }
 
+    /** What did not work twice will not work the third time. He looks for another way. */
+    private void remember(BlockPos pos) {
+        if (this.stuckAt.size() > 50) {
+            this.stuckAt.clear();
+        }
+        if (this.stuckAt.merge(pos, 1, Integer::sum) >= 2) {
+            this.stuckAt.remove(pos);
+            this.avoided.put(pos, this.player.tickCount + AVOID_TICKS);
+        }
+    }
+
     private void carryOut(Path.Step step, boolean hurry, boolean sneak) {
         BlockPos pos = step.pos();
-        BlockPos feet = this.player.blockPosition();
+        BlockPos feet = Hunter.cell(this.player);
         BlockPos before = this.index > 0 ? this.path.get(this.index - 1).pos() : feet;
         if (this.openDoor(pos) || this.makeRoom(step, before)) {
             return;
@@ -559,7 +633,7 @@ public final class Navigator {
     // ------------------------------------------------------------------ Doors, digging, building
 
     private boolean openDoor(BlockPos pos) {
-        for (BlockPos cell : new BlockPos[]{pos, pos.above(), this.player.blockPosition()}) {
+        for (BlockPos cell : new BlockPos[]{pos, pos.above(), Hunter.cell(this.player)}) {
             BlockState state = this.player.level().getBlockState(cell);
             boolean closed = (state.getBlock() instanceof DoorBlock || state.getBlock() instanceof FenceGateBlock)
                     && !state.getValue(BlockStateProperties.OPEN);
@@ -643,6 +717,16 @@ public final class Navigator {
         }
         for (BlockPos cell : cells) {
             if (this.blocks(cell)) {
+                if (this.careful) {
+                    // Somebody has just put it there. He looks for another way.
+                    this.refusals++;
+                    this.failures++;
+                    if (NemesisConfig.DEBUG.get()) {
+                        ProjectNemesis.LOGGER.info("{} at {}: something is in the way to {}. {}", this.player.getGameProfile().getName(), this.player.position(), step, this.describe(cell));
+                    }
+                    this.stop();
+                    return true;
+                }
                 Vec3 center = Vec3.atCenterOf(cell);
                 if (this.player.getEyePosition().distanceTo(center) > 4.3) {
                     return false;

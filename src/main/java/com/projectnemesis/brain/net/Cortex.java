@@ -7,7 +7,7 @@ import java.util.Random;
 
 /** The shared part of the brain. It turns the senses into features that every region understands. */
 public final class Cortex {
-    public static final int WIDTH = 1024;
+    public static final int WIDTH = 1536;
 
     public final Layer first;
     public final Layer second;

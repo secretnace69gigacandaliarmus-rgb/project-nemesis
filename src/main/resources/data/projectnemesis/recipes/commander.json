@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    { "item": "projectnemesis:nemesis_spawn_egg" },
+    { "item": "minecraft:compass" },
+    { "tag": "forge:dyes/red" },
+    { "tag": "forge:dyes/blue" }
+  ],
+  "result": {
+    "item": "projectnemesis:commander"
+  }
+}

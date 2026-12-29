@@ -18,6 +18,10 @@ public final class Watcher {
     private int shieldLock;
     private final int[] swingAge = new int[LENGTH];
     private final int[] lockAge = new int[LENGTH];
+    private int sinceShot = 200;
+    /** Shots since the opponent has reloaded. */
+    private int spent;
+    private int reloadTicks;
 
     public final HabitMeter habits = new HabitMeter();
     /** Forward, left and up speed, swing and guard of the opponent in the last decision steps, the newest first. */
@@ -43,6 +47,9 @@ public final class Watcher {
         java.util.Arrays.fill(this.history, 0.0F);
         this.swungSinceDecision = false;
         this.decisionSwingAge = 40;
+        this.sinceShot = 200;
+        this.spent = 0;
+        this.reloadTicks = 0;
         for (int i = 0; i < LENGTH; i++) {
             this.foes[i].set(foe);
             this.myX[i] = me.x;
@@ -66,6 +73,15 @@ public final class Watcher {
         this.shieldLock = Math.max(0, this.shieldLock - 1);
         this.swingAge[slot] = this.sinceSwing;
         this.lockAge[slot] = this.shieldLock;
+        this.sinceShot = foe.fired ? 0 : Math.min(200, this.sinceShot + 1);
+        this.spent += foe.fired ? 1 : 0;
+        if (foe.using == FighterState.RELOADING) {
+            this.reloadTicks++;
+        } else if (this.reloadTicks > 0) {
+            // A short attempt was given up
+            this.spent = this.reloadTicks > 12 ? 0 : this.spent;
+            this.reloadTicks = 0;
+        }
         if (this.seen(this.delay).swung) {
             this.swungSinceDecision = true;
         }
@@ -147,6 +163,12 @@ public final class Watcher {
         s.foeGap = human ? me.distanceFrom(foe.x, foe.y + foe.eye, foe.z)
                 : traits.player ? this.seenFrom(me, foe) : Math.max(0.0, distance - (me.width + foe.width) * 0.5);
         s.foeAngle = distance > 1.0E-3 ? Math.abs(Rules.wrapDegrees(Rules.yawTo(-fx, -fz) - foe.yaw)) : 0.0F;
+
+        s.sinceFoeShot = this.sinceShot;
+        s.foeLoaded = Math.max(0, foeKit.gun.magazine - this.spent);
+        double above = me.y + me.height * 0.6 - foe.y - foe.eye;
+        float pitchOff = Rules.pitchTo(-dx, above, -dz) - foe.pitch;
+        s.foeAim = (float) Math.sqrt(s.foeAngle * s.foeAngle + pitchOff * pitchOff);
 
         int slot = this.slot(this.delay);
         s.sinceFoeSwing = this.swingAge[slot];

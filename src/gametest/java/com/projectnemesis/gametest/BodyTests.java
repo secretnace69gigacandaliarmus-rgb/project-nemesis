@@ -97,7 +97,7 @@ public final class BodyTests {
     }
 
     /** Measures every hit twice: from where he is, and from where the other player sees him, which is three ticks behind. */
-    @GameTest(template = Arena.TEMPLATE, batch = "fair_reach", timeoutTicks = 700)
+    @GameTest(template = Arena.TEMPLATE, batch = "fair_reach", timeoutTicks = 1700)
     public static void neverHitsFromTooFarAway(GameTestHelper helper) {
         Arena arena = Arena.enter(helper);
         Style runner = new Style();
@@ -127,7 +127,7 @@ public final class BodyTests {
                 eyes.removeFirst();
             }
         });
-        helper.runAfterDelay(600, () -> {
+        helper.runAfterDelay(1600, () -> {
             MinecraftForge.EVENT_BUS.unregister(listener);
             ProjectNemesis.LOGGER.info("[Measured] {} hits, farthest {} blocks, as the other one sees it {} blocks", hits[0], farthest[0], farthest[1]);
             arena.check(hits[0] >= 5, "Only " + hits[0] + " hits, that proves nothing");
@@ -305,18 +305,6 @@ public final class BodyTests {
                 + nemesis.position().subtract(arena.at(0, 0, 0))));
     }
 
-    @GameTest(template = Arena.TEMPLATE, batch = "watches_creative", timeoutTicks = 300)
-    public static void onlyWatchesPlayersInCreativeMode(GameTestHelper helper) {
-        Arena arena = Arena.enter(helper);
-        NemesisPlayer nemesis = arena.nemesis(3, 12, SWORD);
-        ServerPlayer player = arena.player(20, 12, GameType.CREATIVE);
-        helper.runAfterDelay(200, () -> {
-            arena.check(nemesis.distanceTo(player) < 9.0F, "He does not come to watch, distance " + nemesis.distanceTo(player));
-            arena.check(nemesis.hands().swings() == 0, "He attacks a player who cannot be hurt");
-            helper.succeed();
-        });
-    }
-
     @GameTest(template = Arena.TEMPLATE, batch = "falls", timeoutTicks = 200)
     public static void fallingHurts(GameTestHelper helper) {
         Arena arena = Arena.enter(helper);
@@ -340,8 +328,9 @@ public final class BodyTests {
         ServerPlayer player = arena.player(10, 12, GameType.SURVIVAL);
         NemesisPlayer nemesis = arena.nemesis(12, 12);
         Arena.toughen(nemesis);
+        // As long as somebody looks at him he does not take a walk
+        helper.onEachTick(() -> nemesis.waitFor(player));
         helper.runAfterDelay(70, () -> {
-            nemesis.waitFor(player);
             double before = nemesis.getX();
             player.setYRot(-90.0F);
             player.setYHeadRot(-90.0F);

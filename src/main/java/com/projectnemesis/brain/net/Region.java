@@ -10,7 +10,7 @@ import java.util.Random;
  * decisions. Every opponent gets a region of his own, so learning to beat a zombie never spoils what was learned about a player.
  */
 public final class Region {
-    public static final int HIDDEN = 256;
+    public static final int HIDDEN = 512;
 
     public final Layer hidden;
     public final Layer output;

@@ -8,6 +8,29 @@ public final class Body extends Fighter {
     public final Steering steering = new Steering();
     public final Choice choice = new Choice();
 
+    // His part in the fight
+    public int team;
+    public int delay = 3;
+    public float courage = 1.0F;
+    /** Whom he fights, see {@link Fight#fighter}. */
+    int target = -1;
+    /** Who has hurt him last, and when. */
+    int hurtBy = -1;
+    int hurtAt = -1000;
+    /** How he sees each of the others. */
+    private final Watcher[] views = new Watcher[Fight.MAX_BODIES + Fight.MAX_MOBS];
+    final Surroundings around = new Surroundings();
+    final Traits known = new Traits();
+    final Choice previous = new Choice();
+    float effort;
+    boolean wasDead;
+    /** Damage he has done in the last step, 1 is a whole player. */
+    float did;
+    /** What the last step was worth for him. */
+    public float reward;
+    /** For how many ticks he has seen his opponent without a break. */
+    int sighted;
+
     private int sinceSwing;
     private int jumpDelay;
     private float saturation;
@@ -17,13 +40,34 @@ public final class Body extends Fighter {
     private float healRate;
     private int burn;
     private boolean bumped;
-    private boolean loaded;
+    /** The crossbow is ready. */
+    private boolean cocked;
     /** Sits at a screen: he sees others a little late and hits where he sees them. */
     public boolean human;
+    /** Whether his arm gets tired behind the shield, which is a rule for Nemesis only. */
+    public boolean tires;
+    final ShieldArm arm = new ShieldArm();
     /** Set when an axe has just knocked the shield away. */
     public boolean shieldBroken;
     /** Full hits, for statistics. */
     public int hits;
+    /** Shots he has fired, for statistics. */
+    public int fired;
+
+    // The gun
+    private float sprintWait;
+    private float reloadLeft;
+
+    Body(int index) {
+        super(index);
+    }
+
+    Watcher view(int other) {
+        if (this.views[other] == null) {
+            this.views[other] = new Watcher();
+        }
+        return this.views[other];
+    }
 
     public void start(double x, double y, double z, float yaw, Random random) {
         FighterState s = this.state;
@@ -46,9 +90,20 @@ public final class Body extends Fighter {
         this.healLeft = 0.0F;
         this.burn = 0;
         this.bumped = false;
-        this.loaded = false;
+        this.cocked = false;
         this.shieldBroken = false;
+        this.arm.reset();
         this.hits = 0;
+        this.fired = 0;
+        this.sprintWait = 0.0F;
+        this.reloadLeft = 0.0F;
+        this.sighted = 0;
+        this.hurtBy = -1;
+        this.hurtAt = -1000;
+        this.wasDead = false;
+        this.courage = 1.0F;
+        this.reward = this.did = this.effort = 0.0F;
+        this.previous.set(Move.STAND, 0, Hand.NOTHING);
         this.choice.set(Move.STAND, 0, Hand.NOTHING);
     }
 
@@ -71,6 +126,7 @@ public final class Body extends Fighter {
     /** A hit by a weapon, a mob or an arrow. A raised shield stops all of it. */
     public boolean attacked(float damage, double fromX, double fromZ, boolean axe, boolean burns) {
         if (this.blocks(fromX, fromZ)) {
+            this.arm.caught();
             if (axe) {
                 this.state.shieldLock = Rules.SHIELD_LOCK;
                 this.state.using = FighterState.NOTHING;
@@ -95,6 +151,9 @@ public final class Body extends Fighter {
             this.sinceSwing = 0;
             this.state.using = FighterState.NOTHING;
             this.state.useTicks = 0;
+            this.state.sights = 0.0F;
+            this.reloadLeft = 0.0F;
+            this.state.gunWait = item == FighterState.GUN ? this.kit.gun.draw : 0.0F;
         }
     }
 
@@ -103,8 +162,10 @@ public final class Body extends Fighter {
             // Letting go would shoot, so he switches to another item instead
             this.hold(FighterState.SWORD);
         }
-        this.state.using = FighterState.NOTHING;
-        this.state.useTicks = 0;
+        if (this.state.using != FighterState.RELOADING) {
+            this.state.using = FighterState.NOTHING;
+            this.state.useTicks = 0;
+        }
     }
 
     public float recharge(float ahead) {
@@ -116,17 +177,38 @@ public final class Body extends Fighter {
         return this.human && !shooting ? Math.max(0, delay - Rules.SEEN_DELAY) : delay;
     }
 
-    /** Looks and uses the hands. {@code foe} is where he believes the opponent to be. */
-    void act(Fight fight, Fighter target, Watcher watcher, Surroundings around, Random random) {
+    /** Works out where he has to look. */
+    void lookAt(Watcher watcher, boolean mob) {
+        boolean gun = this.kit.canFire(this.state.loaded) && this.state.held == FighterState.GUN;
+        boolean shooting = !gun && (this.choice.hand == Hand.DRAW || this.choice.hand == Hand.SHOOT);
+        if (gun && Hand.trigger(this.choice.hand) || gun && this.choice.hand == Hand.DRAW) {
+            this.aim.gun(this.state, watcher.seen(), watcher.delay, this.kit.gun, mob);
+        } else {
+            this.aim.target(this.state, watcher.seen(), this.lead(watcher.delay, shooting), this.kit, shooting);
+        }
+    }
+
+    /** Looks and uses the hands. The watcher knows where he believes the opponent to be. */
+    void act(Fight fight, Fighter target, Watcher watcher, Random random) {
         FighterState s = this.state;
         FighterState foe = watcher.seen();
-        boolean shooting = this.choice.hand == Hand.DRAW || this.choice.hand == Hand.SHOOT;
-        this.aim.target(s, foe, this.lead(watcher.delay, shooting), this.kit, shooting);
-        boolean canSprint = s.food > 6.0F && s.using == FighterState.NOTHING;
-        this.steering.steer(this.choice.move, this.aim.yaw, this.aim.pitch, s.yaw, around, canSprint);
+        boolean armed = this.kit.gun.exists();
+        if (armed) {
+            boolean sees = fight.ground.sight(s.x, s.y + s.eye, s.z, foe.x, foe.y + foe.height * 0.7, foe.z);
+            this.sighted = sees ? this.sighted + 1 : 0;
+        }
+        boolean busy = armed && (Hand.trigger(this.choice.hand) || this.choice.hand == Hand.DRAW || s.using == FighterState.RELOADING);
+        this.lookAt(watcher, target instanceof Mob);
+        boolean canSprint = s.food > 6.0F && !s.slowed() && !busy;
+        this.steering.steer(this.choice.move, this.aim.yaw, this.aim.pitch, s.yaw, this.around, canSprint);
+        this.aim.hold(s);
         this.aim.turn(s, this.steering.lookYaw, this.steering.lookPitch, random);
 
         s.swung = false;
+        s.fired = false;
+        if (armed && this.useGun(fight, target, watcher, random)) {
+            return;
+        }
         switch (this.choice.hand) {
             case Hand.STRIKE, Hand.AXE -> {
                 this.stopUsing();
@@ -134,7 +216,7 @@ public final class Body extends Fighter {
                 this.strike(fight, target, watcher, random);
             }
             case Hand.SHIELD -> {
-                if (s.held == FighterState.BOW || s.held == FighterState.OTHER) {
+                if (s.held == FighterState.BOW || s.held == FighterState.OTHER || s.held == FighterState.GUN) {
                     this.hold(FighterState.SWORD);
                 }
                 if (this.kit.shield && s.shieldLock == 0) {
@@ -151,10 +233,10 @@ public final class Body extends Fighter {
                 if (this.kit.canShoot()) {
                     if (s.using != FighterState.DRAWING) {
                         s.using = FighterState.DRAWING;
-                        s.useTicks = this.loaded ? this.kit.drawTicks : 0;
+                        s.useTicks = this.cocked ? this.kit.drawTicks : 0;
                     } else {
                         s.useTicks = Math.min(s.useTicks + 1, 60);
-                        this.loaded = this.kit.keepsCharge && s.useTicks >= this.kit.drawTicks;
+                        this.cocked = this.kit.keepsCharge && s.useTicks >= this.kit.drawTicks;
                     }
                 }
             }
@@ -167,7 +249,7 @@ public final class Body extends Fighter {
                                 this.kit.shotDamage * power, 0.05F, 1.0F);
                         this.kit.arrows--;
                     }
-                    this.loaded = false;
+                    this.cocked = false;
                 }
                 s.using = FighterState.NOTHING;
                 s.useTicks = 0;
@@ -194,6 +276,45 @@ public final class Body extends Fighter {
         }
     }
 
+    /** @return whether his decision was about the gun */
+    private boolean useGun(Fight fight, Fighter target, Watcher watcher, Random random) {
+        FighterState s = this.state;
+        Gun gun = this.kit.gun;
+        int hand = this.choice.hand;
+        boolean trigger = Hand.trigger(hand);
+        if (!trigger && hand != Hand.DRAW && hand != Hand.RELOAD) {
+            // Whoever takes something else into his hand stops reloading
+            return false;
+        }
+        this.hold(FighterState.GUN);
+        if (s.using == FighterState.RELOADING) {
+            return true;
+        }
+        if (hand == Hand.RELOAD || s.loaded == 0) {
+            if (s.gunWait <= 0.0F && s.loaded < gun.magazine && this.kit.bullets > 0) {
+                s.using = FighterState.RELOADING;
+                s.useTicks = 0;
+                s.sights = 0.0F;
+                this.reloadLeft = gun.reload * (s.loaded == 0 ? 1.25F : 1.0F);
+            }
+            return true;
+        }
+        s.using = hand == Hand.HIP ? FighterState.NOTHING : FighterState.AIMING;
+        s.useTicks = s.using == FighterState.AIMING ? s.useTicks + 1 : 0;
+        if (!trigger || s.gunWait > 0.0F || this.sprintWait > 0.0F || this.sighted < watcher.delay || target.dead()
+                || !this.aim.onTarget(s, watcher.seen(), gun) || this.around.friendInLine) {
+            return true;
+        }
+        fight.fire(this, gun, gun.spread(s.sights));
+        s.fired = true;
+        s.loaded--;
+        this.fired++;
+        // Below zero, so the average is right although a tick is the shortest step
+        s.gunWait = Math.max(-0.99F, s.gunWait) + gun.interval;
+        this.aim.kick(s, gun.kick, random);
+        return true;
+    }
+
     private void strike(Fight fight, Fighter target, Watcher watcher, Random random) {
         FighterState s = this.state;
         FighterState foe = target.state;
@@ -215,9 +336,11 @@ public final class Body extends Fighter {
         s.swung = true;
         this.exhaustion += 0.1F;
         boolean axe = s.held == FighterState.AXE;
+        float before = target.lost;
         boolean hurt = target instanceof Body body
                 ? body.attacked(damage, s.x, s.z, axe, this.kit.burns)
                 : target.hurt(damage, s.x, s.z, true, false);
+        fight.credit(this, target, target.lost - before);
         if (hurt) {
             this.hits++;
             float knock = this.kit.knockback + (sprinting && strong ? 1.0F : 0.0F);
@@ -249,7 +372,7 @@ public final class Body extends Fighter {
         if (Math.abs(this.velZ) < 0.003) {
             this.velZ = 0.0;
         }
-        s.sprinting = this.steering.sprint && s.using == FighterState.NOTHING;
+        s.sprinting = this.steering.sprint && !s.slowed();
         double yaw = Math.toRadians(s.yaw);
         double sin = Math.sin(yaw);
         double cos = Math.cos(yaw);
@@ -274,7 +397,7 @@ public final class Body extends Fighter {
         }
         double forward = this.steering.forward * 0.98;
         double left = this.steering.left * 0.98;
-        if (s.using != FighterState.NOTHING) {
+        if (s.slowed()) {
             forward *= Rules.USING_FACTOR;
             left *= Rules.USING_FACTOR;
         }
@@ -289,7 +412,11 @@ public final class Body extends Fighter {
             this.swim(ground, forward, left, sin, cos, oldX, oldY, oldZ);
             return;
         }
-        double speed = s.onGround ? Rules.WALK * this.kit.speed * (s.sprinting ? Rules.SPRINT_FACTOR : 1.0) : s.sprinting ? 0.026 : 0.02;
+        double pace = this.kit.speed;
+        if (s.held == FighterState.GUN) {
+            pace *= 1.0 - this.kit.gun.weight - (s.using == FighterState.AIMING || s.using == FighterState.RELOADING ? this.kit.gun.slow : 0.0);
+        }
+        double speed = s.onGround ? Rules.WALK * pace * (s.sprinting ? Rules.SPRINT_FACTOR : 1.0) : s.sprinting ? 0.026 : 0.02;
         double friction = s.onGround ? Rules.GROUND_FRICTION : Rules.AIR_FRICTION;
         this.velX += (left * cos - forward * sin) * speed;
         this.velZ += (forward * cos + left * sin) * speed;
@@ -359,10 +486,30 @@ public final class Body extends Fighter {
         }
     }
 
+    private void serviceGun() {
+        FighterState s = this.state;
+        Gun gun = this.kit.gun;
+        s.gunWait = Math.max(s.gunWait > 0.0F ? -0.99F : 0.0F, s.gunWait - 1.0F);
+        this.sprintWait = s.sprinting ? gun.sprint : Math.max(0.0F, this.sprintWait - 1.0F);
+        float step = 1.0F / Math.max(1.0F, gun.zoom);
+        s.sights = s.using == FighterState.AIMING ? Math.min(1.0F, s.sights + step) : Math.max(0.0F, s.sights - step);
+        if (s.using == FighterState.RELOADING) {
+            s.useTicks++;
+            if (--this.reloadLeft <= 0.0F) {
+                int more = Math.min(gun.magazine - s.loaded, this.kit.bullets);
+                s.loaded += more;
+                this.kit.bullets -= more;
+                s.using = FighterState.NOTHING;
+                s.useTicks = 0;
+            }
+        }
+    }
+
     /** Everything that runs down or grows back by itself. */
     void age() {
         FighterState s = this.state;
         this.sinceSwing++;
+        this.arm.tick(s.using == FighterState.BLOCKING);
         s.recharge = this.recharge(0.0F);
         if (this.immune > 0) {
             this.immune--;
@@ -370,6 +517,9 @@ public final class Body extends Fighter {
         s.invulnerable = Math.max(0, this.immune - 10);
         if (s.shieldLock > 0) {
             s.shieldLock--;
+        }
+        if (this.kit.gun.exists()) {
+            this.serviceGun();
         }
         if (this.healLeft > 0.0F) {
             float part = Math.min(this.healLeft, this.healRate);

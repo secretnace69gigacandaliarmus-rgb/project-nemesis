@@ -33,6 +33,8 @@ public final class PlayerProfile {
     /** What this player has shown so far. */
     public final Kit kit = new Kit();
     public boolean kitKnown;
+    /** Whether a gun was used in the last fight. */
+    public boolean guns;
 
     // What he has learned in his dreams
     public int dreams;
@@ -133,6 +135,7 @@ public final class PlayerProfile {
         tag.putFloat("ChanceAtFirst", this.chanceAtFirst);
         tag.putFloat("Chance", this.chance);
         tag.putFloat("Understanding", this.understanding);
+        tag.putBoolean("Guns", this.guns);
         if (this.kitKnown) {
             tag.put("Kit", KitTags.save(this.kit));
         }
@@ -156,6 +159,7 @@ public final class PlayerProfile {
         p.chanceAtFirst = tag.contains("ChanceAtFirst") ? finite(tag.getFloat("ChanceAtFirst"), -1.0F) : -1.0F;
         p.chance = tag.contains("Chance") ? finite(tag.getFloat("Chance"), -1.0F) : -1.0F;
         p.understanding = Mth.clamp(finite(tag.getFloat("Understanding"), 0.0F), 0.0F, 1.0F);
+        p.guns = tag.getBoolean("Guns");
         p.kitKnown = tag.contains("Kit");
         if (p.kitKnown) {
             KitTags.load(tag.getCompound("Kit"), p.kit);

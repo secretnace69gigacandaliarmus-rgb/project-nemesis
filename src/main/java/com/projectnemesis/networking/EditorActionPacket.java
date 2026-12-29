@@ -62,7 +62,7 @@ public record EditorActionPacket(UUID id, Action action) {
                 rival.setGear(null);
                 rivals.setDirty();
                 if (body != null) {
-                    StarterGear.give(body, rival, rival.playerPrey(player.server, body));
+                    StarterGear.give(body, rival, rivals.model(rival, body), true);
                 }
                 tell(player, "message.projectnemesis.gear_like_prey");
             }

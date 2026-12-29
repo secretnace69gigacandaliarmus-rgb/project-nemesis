@@ -1,6 +1,7 @@
 package com.projectnemesis.registry;
 
 import com.projectnemesis.ProjectNemesis;
+import com.projectnemesis.customization.CommanderItem;
 import com.projectnemesis.customization.NemesisToolItem;
 import com.projectnemesis.customization.SummonItem;
 import net.minecraft.world.item.Item;
@@ -20,6 +21,10 @@ public final class ModItems {
 
     public static final RegistryObject<NemesisToolItem> NEMESIS_TOOL = ITEMS.register("nemesis_tool",
             () -> new NemesisToolItem(new Item.Properties().stacksTo(1).rarity(Rarity.RARE)));
+
+    /** Teams, orders, treasures and games. */
+    public static final RegistryObject<CommanderItem> COMMANDER = ITEMS.register("commander",
+            () -> new CommanderItem(new Item.Properties().stacksTo(1).rarity(Rarity.RARE)));
 
     private ModItems() {
     }

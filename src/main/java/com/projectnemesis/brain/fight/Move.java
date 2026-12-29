@@ -18,12 +18,20 @@ public final class Move {
     public static final int BACK = 10;
     public static final int BACK_RIGHT = 11;
     public static final int FLEE = 12;
-    public static final int COUNT = 13;
+    /** To the next place where the opponent cannot see him, or stay there. */
+    public static final int COVER = 13;
+    public static final int COUNT = 14;
 
     /** Direction in steps of 45 degrees to the left, 0 is straight at the opponent. -1 means standing still. */
-    private static final int[] OCTANT = {-1, 0, 0, 1, 1, 7, 7, 2, 6, 3, 4, 5, 4};
+    private static final int[] OCTANT = {-1, 0, 0, 1, 1, 7, 7, 2, 6, 3, 4, 5, 4, 4};
+    private static final String[] NAMES = {"stand", "forward", "sprint", "forward left", "sprint left", "forward right", "sprint right", "left", "right",
+            "back left", "back", "back right", "flee", "cover"};
 
     private Move() {
+    }
+
+    public static String name(int move) {
+        return NAMES[move];
     }
 
     public static int octant(int move) {
@@ -31,7 +39,7 @@ public final class Move {
     }
 
     public static boolean sprints(int move) {
-        return move == SPRINT || move == SPRINT_LEFT || move == SPRINT_RIGHT || move == FLEE;
+        return move == SPRINT || move == SPRINT_LEFT || move == SPRINT_RIGHT || move == FLEE || move == COVER;
     }
 
     /** The move that fits a direction (45 degree steps to the left) best. */

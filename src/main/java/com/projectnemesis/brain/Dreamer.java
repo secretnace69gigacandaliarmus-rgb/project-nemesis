@@ -29,6 +29,8 @@ import java.util.function.Consumer;
  */
 public final class Dreamer {
     private static final int SLICE = 1536 * 2;
+    /** By how much his chance has to rise before he changes anything. */
+    private static final float WORTH_IT = 0.03F;
     /** After so much work he takes a short break. */
     private static final long WORK_NANOS = 60_000_000L;
 
@@ -53,27 +55,76 @@ public final class Dreamer {
         public static final Progress NONE = new Progress("", 0, -1.0F, -1.0F);
     }
 
-    /**
-     * One opponent to think about.
-     *
-     * @param name    for messages
-     * @param start   what he can do so far
-     * @param moments of the player, null for mobs. The copy is improved with them first.
-     * @param danger  damage he took for the damage he dealt in the latest real fights, {@link Danger#UNKNOWN} before the first one
-     * @param met     number of these fights
-     * @param toughness how much stronger than its numbers this mob was so far
-     * @param calm    how strictly he follows his best ideas in real fights
-     */
-    public record Order(UUID nemesis, String key, String name, Region start, float turnSpeed, float jitter, int delay, float courage, Kit mine,
-                        @Nullable Records moments, @Nullable Region mirror, @Nullable Kit theirs, @Nullable Style style,
-                        @Nullable Traits traits, int group, float danger, int met, float toughness, float calm, int decisions) {
+    /** One opponent to think about, and everything he knows about him. */
+    static final class Order {
+        final UUID nemesis;
+        final String key;
+        /** For messages. */
+        final String name;
+        /** What he can do so far. */
+        final Region start;
+        final float turnSpeed;
+        final float jitter;
+        final int delay;
+        final float courage;
+        final Kit mine;
+        /** How strictly he follows his best ideas in real fights. */
+        final float calm;
+        final int decisions;
+
+        // A player
+        /** What he has seen of him. The copy is improved with it first. */
+        @Nullable
+        Records moments;
+        @Nullable
+        Region mirror;
+        @Nullable
+        Kit theirs;
+        @Nullable
+        Style style;
+        /** Share of the fights against a master instead of the copy, if nothing is known about real fights. */
+        float masters;
+        /** At least one of them has a gun. */
+        boolean guns;
+        /** It is another Nemesis. */
+        boolean kin;
+
+        // Or a kind of mob
+        @Nullable
+        Traits traits;
+        int group = 1;
+        /** How much stronger than its numbers this mob was so far. */
+        float toughness = 1.0F;
+
+        /** Damage he took for the damage he dealt in the latest real fights, {@link Danger#UNKNOWN} before the first one. */
+        float danger = Danger.UNKNOWN;
+        /** Number of these fights. */
+        int met;
+
+        Order(UUID nemesis, String key, String name, Region start, float turnSpeed, float jitter, int delay, float courage, Kit mine, float calm, int decisions) {
+            this.nemesis = nemesis;
+            this.key = key;
+            this.name = name;
+            this.start = start;
+            this.turnSpeed = turnSpeed;
+            this.jitter = jitter;
+            this.delay = delay;
+            this.courage = courage;
+            this.mine = mine;
+            this.calm = calm;
+            this.decisions = decisions;
+        }
     }
 
     /** @param understanding share of what the player did that he would have guessed, null for mobs */
     public record Result(Region region, int fights, float before, float after, @Nullable Region mirror, @Nullable Float understanding, float toughness) {
-        /** Otherwise he forgets this dream and stays as he was. */
+        /**
+         * Otherwise he forgets this dream and stays as he was. An imagined opponent is never exactly like the real one, so a
+         * practice that has not clearly paid off in his imagination does more harm than good in reality. Only whoever loses
+         * anyway has nothing to lose.
+         */
         public boolean helped() {
-            return this.after >= this.before - 0.04F;
+            return this.after >= this.before + (this.before < Dream.HOPELESS ? 0.0F : WORTH_IT);
         }
 
         /** His chance to win from now on. */
@@ -96,12 +147,16 @@ public final class Dreamer {
         return this.progress;
     }
 
+    public boolean busy() {
+        return !this.waiting.isEmpty();
+    }
+
     public boolean busyWith(UUID nemesis) {
         return this.waiting.stream().anyMatch(id -> id.startsWith(nemesis.toString()));
     }
 
     /** @return false if he is already thinking about this opponent */
-    public boolean dream(Order order, Consumer<Result> whenDone) {
+    boolean dream(Order order, Consumer<Result> whenDone) {
         String id = order.nemesis + "/" + order.key;
         if (this.stopped || !this.waiting.add(id)) {
             return false;
@@ -147,14 +202,18 @@ public final class Dreamer {
         RealOpponent opponent = order.traits != null
                 ? RealOpponent.mob(order.mine, order.turnSpeed, order.jitter, order.delay, order.courage, order.traits, order.group, random.nextLong())
                 : RealOpponent.player(order.mine, order.turnSpeed, order.jitter, order.delay, order.courage, order.theirs, order.style, mirror != null, random.nextLong());
-        opponent.toughness(order.toughness);
-        Reality reality = new Reality(instinct.cortex, order.start, mirror, instinct.player, opponent, order.calm, random, this::awake);
+        opponent.toughness(order.toughness).guns(order.guns).masters(order.masters).kin(order.kin);
+        Region master = order.guns ? instinct.gun : instinct.player;
+        Reality reality = new Reality(instinct.cortex, order.start, mirror, master, opponent, order.calm, random, this::awake);
         if (order.danger != Danger.UNKNOWN) {
             this.comparing = reality;
             reality.match(order.danger, order.met);
             this.comparing = null;
         }
-        Dream dream = new Dream(instinct.cortex, order.start, reality.copy(), instinct.player, opponent, random.nextLong());
+        Dream dream = new Dream(instinct.cortex, order.start, reality.copy(), master, opponent, random.nextLong());
+        if (order.traits != null) {
+            dream.stepByStep(opponent, order.decisions);
+        }
         while (dream.decisions() < order.decisions && !this.awake()) {
             dream.run(dream.decisions() + SLICE, this::awake);
             this.progress = new Progress(order.name, reality.fights() + dream.fights(), dream.fights() < 60 ? -1.0F : dream.before(), dream.now());

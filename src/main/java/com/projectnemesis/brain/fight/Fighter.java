@@ -12,8 +12,14 @@ public abstract class Fighter {
     public float lost;
     public float gained;
 
+    /** Position in {@link Fight#fighter}. */
+    public final int index;
     protected int immune;
     protected float lastHurt;
+
+    protected Fighter(int index) {
+        this.index = index;
+    }
 
     public final boolean dead() {
         return this.state.health <= 0.0F;
@@ -50,6 +56,16 @@ public abstract class Fighter {
             this.push(0.4, fromX - this.state.x, fromZ - this.state.z, true);
         }
         return true;
+    }
+
+    /** A bullet. It does not care about the short invulnerability after a hit, and a part of it goes through armor. */
+    public void shot(float damage, float pierce, double fromX, double fromZ) {
+        this.immune = 0;
+        this.hurt(damage * (1.0F - pierce), fromX, fromZ, false, false);
+        if (pierce > 0.0F) {
+            this.immune = 0;
+            this.hurt(damage * pierce, fromX, fromZ, false, true);
+        }
     }
 
     public void heal(float amount) {

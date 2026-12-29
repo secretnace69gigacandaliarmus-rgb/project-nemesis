@@ -9,6 +9,7 @@ public final class FighterState {
     public static final int AXE = 1;
     public static final int BOW = 2;
     public static final int OTHER = 3;
+    public static final int GUN = 4;
 
     public static final int NOTHING = 0;
     public static final int BLOCKING = 1;
@@ -16,6 +17,9 @@ public final class FighterState {
     public static final int HEALING = 3;
     /** A mob that prepares an attack, for example a hissing creeper. */
     public static final int CHARGING = 4;
+    /** Looks through the sights of a gun. */
+    public static final int AIMING = 5;
+    public static final int RELOADING = 6;
 
     public double x;
     public double y;
@@ -53,6 +57,15 @@ public final class FighterState {
     /** Swung the arm in this tick. */
     public boolean swung;
 
+    /** Bullets in the magazine. */
+    public int loaded;
+    /** How far the sights of the gun are up, 0 to 1. */
+    public float sights;
+    /** Ticks until the gun can shoot. */
+    public float gunWait;
+    /** Fired the gun in this tick. */
+    public boolean fired;
+
     public void set(FighterState other) {
         this.x = other.x;
         this.y = other.y;
@@ -82,6 +95,15 @@ public final class FighterState {
         this.useTicks = other.useTicks;
         this.shieldLock = other.shieldLock;
         this.swung = other.swung;
+        this.loaded = other.loaded;
+        this.sights = other.sights;
+        this.gunWait = other.gunWait;
+        this.fired = other.fired;
+    }
+
+    /** Whether his hands are busy with something that makes him walk slowly and keeps him from running. */
+    public boolean slowed() {
+        return this.using == BLOCKING || this.using == DRAWING || this.using == HEALING;
     }
 
     /** Distance from a point to the nearest point of the hitbox, if its feet stood at the given place. */

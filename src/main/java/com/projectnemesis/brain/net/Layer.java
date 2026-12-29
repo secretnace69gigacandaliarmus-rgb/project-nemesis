@@ -12,13 +12,14 @@ public final class Layer {
 
     public final int in;
     public final int out;
-    public final float[] weights;
+    /** One row for every input, see {@link Kernel}. */
+    public final float[][] weights;
     public final float[] bias;
 
-    private float[] weightGrad;
+    private float[][] weightGrad;
     private float[] biasGrad;
-    private float[] weightMean;
-    private float[] weightVar;
+    private float[][] weightMean;
+    private float[][] weightVar;
     private float[] biasMean;
     private float[] biasVar;
     private int steps;
@@ -26,14 +27,16 @@ public final class Layer {
     public Layer(int in, int out) {
         this.in = in;
         this.out = out;
-        this.weights = new float[in * out];
+        this.weights = new float[in][out];
         this.bias = new float[out];
     }
 
     public Layer initialize(Random random, double gain) {
         double scale = gain / Math.sqrt(this.in);
-        for (int i = 0; i < this.weights.length; i++) {
-            this.weights[i] = (float) (random.nextGaussian() * scale);
+        for (float[] row : this.weights) {
+            for (int c = 0; c < row.length; c++) {
+                row[c] = (float) (random.nextGaussian() * scale);
+            }
         }
         return this;
     }
@@ -45,13 +48,17 @@ public final class Layer {
     }
 
     public void set(Layer other) {
-        System.arraycopy(other.weights, 0, this.weights, 0, this.weights.length);
+        for (int i = 0; i < this.in; i++) {
+            System.arraycopy(other.weights[i], 0, this.weights[i], 0, this.out);
+        }
         System.arraycopy(other.bias, 0, this.bias, 0, this.bias.length);
     }
 
     /** Moves a little towards another layer. */
     public void follow(Layer other, float share) {
-        follow(this.weights, other.weights, share);
+        for (int i = 0; i < this.in; i++) {
+            follow(this.weights[i], other.weights[i], share);
+        }
         follow(this.bias, other.bias, share);
     }
 
@@ -62,7 +69,7 @@ public final class Layer {
     }
 
     public int size() {
-        return this.weights.length + this.bias.length;
+        return this.in * this.out + this.out;
     }
 
     public void forward(float[] x, int xOffset, float[] y, int yOffset, int rows, boolean relu) {
@@ -79,8 +86,8 @@ public final class Layer {
     /** Collects gradients. {@code dx} may be null if the layer below does not learn. */
     public void backward(float[] x, int xOffset, float[] dy, float[] dx, int rows) {
         if (this.weightGrad == null) {
-            this.weightGrad = new float[this.weights.length];
-            this.biasGrad = new float[this.bias.length];
+            this.weightGrad = new float[this.in][this.out];
+            this.biasGrad = new float[this.out];
         }
         Kernel.get().gradient(x, xOffset, dy, this.weightGrad, rows, this.in, this.out);
         for (int i = 0; i < rows; i++) {
@@ -96,8 +103,12 @@ public final class Layer {
     public double gradientSquared() {
         double sum = 0.0;
         if (this.weightGrad != null) {
-            for (float g : this.weightGrad) {
-                sum += g * g;
+            for (float[] row : this.weightGrad) {
+                float part = 0.0F;
+                for (float g : row) {
+                    part += g * g;
+                }
+                sum += part;
             }
             for (float g : this.biasGrad) {
                 sum += g * g;
@@ -112,15 +123,17 @@ public final class Layer {
             return;
         }
         if (this.weightMean == null) {
-            this.weightMean = new float[this.weights.length];
-            this.weightVar = new float[this.weights.length];
-            this.biasMean = new float[this.bias.length];
-            this.biasVar = new float[this.bias.length];
+            this.weightMean = new float[this.in][this.out];
+            this.weightVar = new float[this.in][this.out];
+            this.biasMean = new float[this.out];
+            this.biasVar = new float[this.out];
         }
         this.steps++;
         float correction1 = (float) (1.0 - Math.pow(BETA1, this.steps));
         float correction2 = (float) (1.0 - Math.pow(BETA2, this.steps));
-        adam(this.weights, this.weightGrad, this.weightMean, this.weightVar, rate / correction1, correction2, gradientScale);
+        for (int i = 0; i < this.in; i++) {
+            adam(this.weights[i], this.weightGrad[i], this.weightMean[i], this.weightVar[i], rate / correction1, correction2, gradientScale);
+        }
         adam(this.bias, this.biasGrad, this.biasMean, this.biasVar, rate / correction1, correction2, gradientScale);
     }
 
@@ -137,12 +150,16 @@ public final class Layer {
     // ------------------------------------------------------------------ Storage, two bytes per value
 
     public void write(DataOutput output) throws IOException {
-        writeHalf(output, this.weights);
+        for (float[] row : this.weights) {
+            writeHalf(output, row);
+        }
         writeHalf(output, this.bias);
     }
 
     public void read(DataInput input) throws IOException {
-        readHalf(input, this.weights);
+        for (float[] row : this.weights) {
+            readHalf(input, row);
+        }
         readHalf(input, this.bias);
     }
 

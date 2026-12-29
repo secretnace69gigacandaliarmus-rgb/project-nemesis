@@ -3,6 +3,7 @@ package com.projectnemesis.body;
 import com.projectnemesis.brain.fight.Hand;
 import com.projectnemesis.brain.fight.Watcher;
 import com.projectnemesis.brain.fight.FighterState;
+import com.projectnemesis.compat.Firearms;
 import com.projectnemesis.config.NemesisConfig;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -49,6 +50,10 @@ public final class Hands {
     /** Hits that did damage, for statistics and tests. */
     private int hits;
     private int swings;
+    /** Shots with a gun. */
+    private int shots;
+    /** The gun he has drawn, so he does it again after changing to something else. */
+    private ItemStack drawn = ItemStack.EMPTY;
 
     public Hands(ServerPlayer player, Legs legs) {
         this.player = player;
@@ -66,6 +71,10 @@ public final class Hands {
 
     public int swings() {
         return this.swings;
+    }
+
+    public int shots() {
+        return this.shots;
     }
 
     // ------------------------------------------------------------------ Holding things
@@ -97,7 +106,7 @@ public final class Hands {
             if (inventory.getItem(i).isEmpty()) {
                 return i;
             }
-            if (i != this.backpack.sword() && i != this.backpack.axe() && i != this.backpack.bow() && i != this.backpack.heal()) {
+            if (i != this.backpack.sword() && i != this.backpack.axe() && i != this.backpack.bow() && i != this.backpack.gun() && i != this.backpack.heal()) {
                 best = i;
             }
         }
@@ -150,10 +159,87 @@ public final class Hands {
                 }
             }
             case Hand.SHIELD -> this.block();
-            case Hand.DRAW -> this.draw();
-            case Hand.SHOOT -> this.shoot();
+            case Hand.DRAW -> {
+                if (!this.aim(true)) {
+                    this.draw();
+                }
+            }
+            case Hand.SHOOT -> {
+                if (!this.aim(true)) {
+                    this.shoot();
+                }
+            }
+            case Hand.HIP -> this.aim(false);
+            case Hand.RELOAD -> this.reload();
             case Hand.HEAL -> this.use(this.backpack.heal());
-            default -> this.stopUsing();
+            default -> {
+                this.stopUsing();
+                this.lowerGun();
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ Guns
+
+    /**
+     * Takes the gun into his hands and raises or lowers the sights.
+     *
+     * @return false if he has none
+     */
+    public boolean aim(boolean sights) {
+        int slot = this.backpack.gun();
+        if (slot == Backpack.NONE) {
+            return false;
+        }
+        this.stopUsing();
+        this.hold(slot);
+        Firearms.get().aim(this.player, sights);
+        return true;
+    }
+
+    private void lowerGun() {
+        if (Firearms.get().isGun(this.player.getMainHandItem())) {
+            Firearms.get().aim(this.player, false);
+        }
+    }
+
+    public void reload() {
+        if (this.aim(false)) {
+            Firearms.get().reload(this.player);
+            this.backpack.forget();
+        }
+    }
+
+    /**
+     * Pulls the trigger. The gun mod decides whether a bullet comes out.
+     *
+     * @return number of bullets
+     */
+    public int fire() {
+        int fired = Firearms.get().shoot(this.player);
+        if (fired > 0) {
+            this.shots += fired;
+            this.backpack.forget();
+        }
+        return fired;
+    }
+
+    /** The gun mod has to know when he changes to a gun or away from it. For real players their own game tells it. */
+    private void serviceGun() {
+        Firearms firearms = Firearms.get();
+        if (!firearms.available()) {
+            return;
+        }
+        ItemStack held = this.player.getMainHandItem();
+        boolean gun = firearms.isGun(held);
+        if (held != this.drawn) {
+            if (gun || firearms.isGun(this.drawn)) {
+                firearms.draw(this.player);
+            }
+            this.drawn = held;
+        }
+        if (gun) {
+            firearms.handle(this.player);
         }
     }
 
@@ -404,6 +490,7 @@ public final class Hands {
 
     /** Runs after his body has moved. */
     public void afterMove() {
+        this.serviceGun();
         if (this.digging != null && this.player.getEyePosition().distanceTo(Vec3.atCenterOf(this.digging)) > BLOCK_REACH + 1.5) {
             this.stopDigging();
         }

@@ -14,6 +14,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
@@ -66,6 +67,29 @@ public final class LifeTests {
             arena.check(second.nemesisBrain().learning().knowledge().experience == 77.0, "He has forgotten everything");
             arena.check(second.distanceTo(player) < 60.0F, "He is too far away");
         }).thenSucceed();
+    }
+
+    /** A better sword lies on the path, and the best one behind walls nobody can break. */
+    @GameTest(template = Arena.TEMPLATE, batch = "out_of_reach", timeoutTicks = 1600)
+    public static void doesNotWasteTimeOnThingsHeCannotReach(GameTestHelper helper) {
+        Arena arena = Arena.enter(helper);
+        arena.fill(Blocks.DIRT_PATH, 1, Arena.FLOOR - 1, 1, 22, Arena.FLOOR - 1, 22);
+        arena.fill(Blocks.BEDROCK, 6, Arena.FLOOR, 2, 8, Arena.FLOOR + 2, 4);
+        arena.fill(Blocks.AIR, 7, Arena.FLOOR, 3, 7, Arena.FLOOR + 1, 3);
+        NemesisPlayer nemesis = arena.nemesis(3.5, 3.5, new ItemStack(Items.STONE_SWORD));
+        ItemEntity caged = arena.drop(7.5, 3.5, new ItemStack(Items.NETHERITE_SWORD));
+        arena.drop(3.5, 7.5, new ItemStack(Items.IRON_SWORD));
+        // So far away that he has time for other things
+        ServerPlayer player = arena.player(21.5, 21.5, GameType.SURVIVAL);
+        Arena.toughen(player);
+        int[] armed = {0};
+        helper.onEachTick(() -> armed[0] = armed[0] == 0 && nemesis.getInventory().countItem(Items.IRON_SWORD) > 0 ? (int) helper.getTick() : armed[0]);
+        helper.succeedWhen(() -> {
+            arena.check(caged.isAlive(), "He got it out of there");
+            arena.check(armed[0] > 0, "He has not picked up the better sword, " + SquadTests.state(nemesis));
+            arena.check(player.getHealth() < 1000.0F, "He does not hunt anymore, " + SquadTests.state(nemesis));
+            ProjectNemesis.LOGGER.info("[Measured] Picked up after {} ticks, first hit after {}", armed[0], helper.getTick());
+        });
     }
 
     @GameTest(template = Arena.TEMPLATE, batch = "erase", timeoutTicks = 400)

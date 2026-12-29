@@ -124,24 +124,25 @@ public final class Records {
         }
     }
 
-    /** Reads saved moments. If there are more than fit, the newest ones stay. */
+    /** Reads saved moments, also those of version 1.0. If there are more than fit, the newest ones stay. */
     public static Records read(DataInput in, int capacity) throws IOException {
         int width = in.readInt();
         int size = in.readInt();
         long total = in.readLong();
-        if (width != S || size < 0 || size > 1_000_000) {
+        boolean old = width == Senses.OLD_SIZE;
+        if (width != S && !old || size < 0 || size > 1_000_000) {
             throw new IOException("unexpected layout: " + width + " x " + size);
         }
         Records records = new Records(capacity);
-        byte[] bytes = new byte[S * 2 + 12];
+        byte[] bytes = new byte[width * 2 + 12];
         for (int i = 0; i < size; i++) {
             in.readFully(bytes);
             int row = records.next;
-            int at = 0;
             for (int j = 0; j < S; j++) {
-                records.views[row * S + j] = (short) (bytes[at] << 8 | bytes[at + 1] & 0xFF);
-                at += 2;
+                int from = old ? Senses.before(j) : j;
+                records.views[row * S + j] = from < 0 ? 0 : (short) (bytes[from * 2] << 8 | bytes[from * 2 + 1] & 0xFF);
             }
+            int at = width * 2;
             for (int j = 0; j < 3; j++) {
                 records.acts[row * ACT + j] = (bytes[at] & 0xFF) << 24 | (bytes[at + 1] & 0xFF) << 16 | (bytes[at + 2] & 0xFF) << 8 | bytes[at + 3] & 0xFF;
                 at += 4;

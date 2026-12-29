@@ -18,6 +18,7 @@ public final class ModCreativeTabs {
             .displayItems((parameters, output) -> {
                 output.accept(ModItems.NEMESIS_SPAWN_EGG.get());
                 output.accept(ModItems.NEMESIS_TOOL.get());
+                output.accept(ModItems.COMMANDER.get());
             })
             .build());
 

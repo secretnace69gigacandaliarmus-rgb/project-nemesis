@@ -18,6 +18,26 @@ public final class Mob extends Fighter {
     private int sideTimer;
     private int retreat;
     private boolean bumped;
+    /**
+     * Real monsters are not as regular as their numbers. They look for their way only a few times per second, rest for a moment
+     * after a blow, and some are dazed by a shield or throw whoever holds it. Nobody can measure all of this, so it differs from
+     * fight to fight, and he learns something that works either way.
+     */
+    private boolean irregular;
+    private int pathTimer;
+    private double goalX;
+    private double goalZ;
+    private int rest;
+    private float daze;
+    private float fling;
+    private int pause;
+    /** Whom it goes for, and whether that one has hit it. */
+    int victim = -1;
+    boolean provoked;
+
+    public Mob(int index) {
+        super(index);
+    }
 
     public void start(Traits traits, double x, double y, double z, Random random) {
         this.traits.set(traits);
@@ -49,6 +69,20 @@ public final class Mob extends Fighter {
         this.sideTimer = 0;
         this.retreat = 0;
         this.bumped = false;
+        this.victim = -1;
+        this.provoked = false;
+        this.irregular = false;
+        this.pause = 0;
+    }
+
+    /** Gives it the habits of a real one. */
+    public void unpredictable(Random random) {
+        this.irregular = this.traits.flight <= 0.0F;
+        this.pathTimer = 0;
+        this.rest = random.nextInt(3) == 0 ? 0 : random.nextInt(16);
+        this.daze = random.nextBoolean() ? random.nextFloat() * 0.6F : 0.0F;
+        // Whoever hits hard also throws those who hold up a shield, so he has to get back into the fight again and again
+        this.fling = this.traits.meleeKnockback > 0.6F ? random.nextFloat() * 0.8F : random.nextInt(4) == 0 ? 0.2F : 0.0F;
     }
 
     @Override
@@ -72,13 +106,35 @@ public final class Mob extends Fighter {
         boolean level = foe.y < s.y + s.height + 0.6 && foe.y + foe.height > s.y - 0.6;
         boolean sight = fight.ground.sight(s.x, s.y + s.eye, s.z, foe.x, foe.y + foe.eye, foe.z);
         s.swung = false;
-        s.yaw = Rules.yawTo(dx, dz);
+        boolean pausing = this.pause > 0;
+        this.pause--;
+        if (!pausing) {
+            s.yaw = Rules.yawTo(dx, dz);
+            s.pitch = this.irregular ? Rules.pitchTo(dx, foe.y + foe.eye - s.y - s.eye, dz) : 0.0F;
+        }
         this.meleeTimer--;
         this.shotTimer--;
         this.areaTimer--;
         this.retreat--;
 
-        double want = t.speed;
+        double want = pausing ? 0.0 : t.speed;
+        if (this.irregular && t.keepDistance <= 0.0F) {
+            // Goes where he was when it last looked
+            if (--this.pathTimer <= 0) {
+                this.pathTimer = 4 + random.nextInt(7);
+                this.goalX = foe.x;
+                this.goalZ = foe.z;
+            }
+            double gx = this.goalX - s.x;
+            double gz = this.goalZ - s.z;
+            double way = Math.sqrt(gx * gx + gz * gz);
+            if (way > 0.5) {
+                fx = gx / way;
+                fz = gz / way;
+            } else {
+                want = 0.0;
+            }
+        }
         double turn = 0.0;
         boolean charging = false;
 
@@ -88,7 +144,7 @@ public final class Mob extends Fighter {
                 charging = true;
                 want = 0.0;
                 if (this.fuse >= t.blastFuse) {
-                    fight.explode(s.x, s.y, s.z, t.blastPower);
+                    fight.explode(this, s.x, s.y, s.z, t.blastPower);
                     s.health = 0.0F;
                     return;
                 }
@@ -102,13 +158,8 @@ public final class Mob extends Fighter {
                 charging = true;
                 want = 0.0;
                 if (--this.areaWindup == 0) {
-                    if (gap <= t.areaRadius && (t.areaRadius > 7.0F ? sight : Math.abs(foe.y - s.y) < 2.5)) {
-                        if (t.areaRadius > 7.0F) {
-                            target.hurt(t.areaDamage, s.x, s.z, true, true);
-                        } else {
-                            target.attacked(t.areaDamage, s.x, s.z, false, false);
-                            target.push(0.6, -fx, -fz, false);
-                        }
+                    for (int i = 0; i < fight.bodyCount; i++) {
+                        this.slam(fight, fight.bodies[i]);
                     }
                     s.swung = true;
                     this.areaTimer = (int) (t.areaInterval * (0.8F + random.nextFloat() * 0.4F));
@@ -140,17 +191,17 @@ public final class Mob extends Fighter {
                 want *= 0.3;
                 if (--this.windup == 0) {
                     if (gap <= reach * 1.25F && level) {
-                        this.hit(target, fx, fz);
+                        this.hit(fight, target, dx / distance, dz / distance, random);
                     }
                     s.swung = true;
                     this.meleeTimer = (int) t.meleeInterval;
                     this.retreat = t.flight > 0.0F ? 25 : 0;
                 }
-            } else if (this.meleeTimer <= 0 && gap <= reach && level && sight) {
+            } else if (this.meleeTimer <= 0 && !pausing && gap <= reach && level && sight) {
                 if (t.meleeWindup > 0.5F) {
                     this.windup = Math.max(1, Math.round(t.meleeWindup));
                 } else {
-                    this.hit(target, fx, fz);
+                    this.hit(fight, target, dx / distance, dz / distance, random);
                     s.swung = true;
                     this.meleeTimer = (int) t.meleeInterval;
                     this.retreat = t.flight > 0.0F ? 25 : 0;
@@ -160,6 +211,8 @@ public final class Mob extends Fighter {
                 want *= 0.3;
             }
         }
+        // In the real world nobody can tell that a shock wave is coming, only an explosion announces itself
+        charging &= !this.irregular || t.blastPower > 0.0F;
         s.using = charging ? FighterState.CHARGING : FighterState.NOTHING;
         s.useTicks = charging ? s.useTicks + 1 : 0;
 
@@ -230,13 +283,47 @@ public final class Mob extends Fighter {
         }
     }
 
-    private void hit(Body target, double fx, double fz) {
+    /** The attack that hits everybody around it. */
+    private void slam(Fight fight, Body target) {
+        FighterState s = this.state;
+        FighterState foe = target.state;
+        Traits t = this.traits;
+        double dx = foe.x - s.x;
+        double dz = foe.z - s.z;
+        double distance = Math.max(1.0E-3, Math.sqrt(dx * dx + dz * dz));
+        boolean wide = t.areaRadius > 7.0F;
+        if (target.dead() || distance - (s.width + foe.width) * 0.5 > t.areaRadius
+                || !(wide ? fight.ground.sight(s.x, s.y + s.eye, s.z, foe.x, foe.y + foe.eye, foe.z) : Math.abs(foe.y - s.y) < 2.5)) {
+            return;
+        }
+        float before = target.lost;
+        if (wide) {
+            target.hurt(t.areaDamage, s.x, s.z, true, true);
+        } else {
+            target.attacked(t.areaDamage, s.x, s.z, false, false);
+            target.push(0.6, -dx / distance, -dz / distance, false);
+        }
+        fight.credit(this, target, target.lost - before);
+    }
+
+    private void hit(Fight fight, Body target, double fx, double fz, Random random) {
+        float before = target.lost;
         boolean hurt = target.attacked(this.traits.meleeDamage, this.state.x, this.state.z, false, false);
+        fight.credit(this, target, target.lost - before);
         if (hurt && this.traits.meleeKnockback > 0.0F) {
             target.push(this.traits.meleeKnockback * 0.5, -fx, -fz, false);
         }
-        if (!hurt && target.blocks(this.state.x, this.state.z)) {
+        boolean blocked = !hurt && target.blocks(this.state.x, this.state.z);
+        if (blocked) {
             this.push(0.5, fx, fz, false);
+        }
+        if (this.irregular) {
+            this.pause = this.rest == 0 ? 0 : random.nextInt(this.rest + 1);
+            if (blocked && random.nextFloat() < this.daze) {
+                this.pause = 20 + random.nextInt(50);
+            } else if (blocked && random.nextFloat() < this.fling) {
+                target.push(Math.max(0.8, this.traits.meleeKnockback) * (0.5 + random.nextDouble() * 0.6), -fx, -fz, false);
+            }
         }
     }
 

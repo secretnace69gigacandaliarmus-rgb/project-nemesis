@@ -1,5 +1,6 @@
 package com.projectnemesis.gametest;
 
+import com.electronwill.nightconfig.core.CommentedConfig;
 import com.mojang.authlib.GameProfile;
 import com.projectnemesis.body.NemesisPlayer;
 import com.projectnemesis.brain.fight.Style;
@@ -8,6 +9,10 @@ import com.projectnemesis.config.NemesisConfig;
 import com.projectnemesis.rival.Rival;
 import com.projectnemesis.rival.Rivals;
 import com.projectnemesis.rival.StarterGear;
+import com.projectnemesis.squad.Group;
+import com.projectnemesis.squad.Loadout;
+import com.projectnemesis.squad.Order;
+import com.projectnemesis.squad.Squads;
 import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.UUIDUtil;
@@ -26,15 +31,20 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.eventbus.api.Event;
+import net.minecraftforge.eventbus.api.EventPriority;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * One test, alone in a walled arena of 24 x 24 blocks. Every test runs in a batch of its own, so nobody sees the
@@ -45,7 +55,10 @@ final class Arena {
     /** Height at which one stands on the floor. */
     static final int FLOOR = 2;
 
+    private static final List<Object> LISTENERS = new ArrayList<>();
+    private static final List<ChunkPos> LOADED = new ArrayList<>();
     private static int playerCount;
+    private static boolean detached;
 
     final GameTestHelper helper;
     final ServerLevel level;
@@ -58,8 +71,20 @@ final class Arena {
     /** Clears whatever a failed test may have left behind and sets the same conditions for everyone. */
     static Arena enter(GameTestHelper helper) {
         Arena arena = new Arena(helper);
+        LISTENERS.forEach(MinecraftForge.EVENT_BUS::unregister);
+        LISTENERS.clear();
+        LOADED.forEach(pos -> arena.level.setChunkForced(pos.x, pos.z, false));
+        LOADED.clear();
+        settingsInMemory();
         MinecraftServer server = arena.level.getServer();
         Rivals rivals = Rivals.get(server);
+        Squads squads = rivals.squads();
+        squads.stopMatch();
+        List.copyOf(squads.treasures().all()).forEach(squads.treasures()::unmark);
+        List.copyOf(squads.all()).forEach(squads::remove);
+        squads.command(Group.ALL, Order.HUNT);
+        squads.equip(Group.ALL, Loadout.OWN, null);
+        squads.wake(Group.ALL, true);
         List.copyOf(rivals.all()).forEach(rivals::forget);
         List.copyOf(server.getPlayerList().getPlayers()).forEach(server.getPlayerList()::remove);
         List<Entity> leftovers = new ArrayList<>();
@@ -82,12 +107,54 @@ final class Arena {
         NemesisConfig.BUILDING.set(true);
         NemesisConfig.CHAT.set(false);
         NemesisConfig.PEACE_AFTER_WIN.set(0);
+        NemesisConfig.MIN_RETURN.set(60);
+        NemesisConfig.MAX_RETURN.set(600);
+        NemesisConfig.RETURN_DISTANCE.set(120);
+        NemesisConfig.TOOL_FOR_EVERYONE.set(false);
+        NemesisConfig.TREASURE_DISTANCE.set(60);
         NemesisConfig.DREAM_CPU_SHARE.set(1.0);
         return arena;
     }
 
+    /**
+     * Every change of a setting is written to its file, and another thread reads the file again a moment later. With several
+     * changes in a row it sometimes reads an old one, so the tests go without a file.
+     */
+    static void settingsInMemory() {
+        if (!detached) {
+            detached = true;
+            NemesisConfig.SPEC.setConfig(CommentedConfig.inMemory());
+        }
+    }
+
+    /**
+     * Loads the land around a place, and keeps it loaded until the next test begins. The tests run many times faster than a
+     * real game, so somebody who runs far would otherwise wait for the world all the time.
+     */
+    void loadAround(Vec3 middle, int chunks) {
+        ChunkPos center = new ChunkPos(BlockPos.containing(middle));
+        ChunkPos.rangeClosed(center, chunks).forEach(pos -> {
+            this.level.getChunk(pos.x, pos.z);
+            if (this.level.setChunkForced(pos.x, pos.z, true)) {
+                LOADED.add(pos);
+            }
+        });
+    }
+
+    /** Listens until the next test begins. */
+    static <T extends Event> void listen(Class<T> type, Consumer<T> listener) {
+        MinecraftForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, type, listener);
+        LISTENERS.add(listener);
+    }
+
     MinecraftServer server() {
         return this.level.getServer();
+    }
+
+    /** Types a command into the console of the server. It has to work. */
+    void command(String command) {
+        this.check(this.server().getCommands().performPrefixedCommand(this.server().createCommandSourceStack().withPosition(this.at(12, 12)), command) > 0,
+                "This command does not work: " + command);
     }
 
     Vec3 at(double x, double z) {
@@ -126,7 +193,7 @@ final class Arena {
         body.rival().setGear(StarterGear.capture(body.getInventory()));
         // Now he gets it the same way as in the game, with the mark that lets it vanish when he dies
         body.getInventory().clearContent();
-        StarterGear.give(body, body.rival(), null);
+        StarterGear.give(body, body.rival(), null, true);
     }
 
     /** While he practices nothing happens in the world, so the test server may slow down to normal speed. */
@@ -206,6 +273,15 @@ final class Arena {
 
     void wall(int fromX, int fromZ, int toX, int toZ) {
         this.fill(Blocks.STONE, fromX, FLOOR, fromZ, toX, FLOOR + 3, toZ);
+    }
+
+    /** Something lies on the floor. */
+    ItemEntity drop(double x, double z, ItemStack stack) {
+        Vec3 place = this.at(x, z);
+        ItemEntity item = new ItemEntity(this.level, place.x, place.y, place.z, stack, 0.0, 0.0, 0.0);
+        item.setUnlimitedLifetime();
+        this.level.addFreshEntity(item);
+        return item;
     }
 
     List<ItemEntity> itemsAround(Vec3 place) {

@@ -17,7 +17,7 @@ import java.util.UUID;
 
 /** Messages between client and server. The server checks every request again, a client is never trusted. */
 public final class ModNetwork {
-    private static final String PROTOCOL = "2";
+    private static final String PROTOCOL = "3";
 
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             ProjectNemesis.id("main"), () -> PROTOCOL, PROTOCOL::equals, PROTOCOL::equals);
@@ -36,9 +36,15 @@ public final class ModNetwork {
         CHANNEL.messageBuilder(SaveRivalPacket.class, id++, NetworkDirection.PLAY_TO_SERVER)
                 .encoder(SaveRivalPacket::encode).decoder(SaveRivalPacket::decode)
                 .consumerMainThread(SaveRivalPacket::handle).add();
-        CHANNEL.messageBuilder(EditorActionPacket.class, id, NetworkDirection.PLAY_TO_SERVER)
+        CHANNEL.messageBuilder(EditorActionPacket.class, id++, NetworkDirection.PLAY_TO_SERVER)
                 .encoder(EditorActionPacket::encode).decoder(EditorActionPacket::decode)
                 .consumerMainThread(EditorActionPacket::handle).add();
+        CHANNEL.messageBuilder(CommanderPacket.class, id++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(CommanderPacket::encode).decoder(CommanderPacket::decode)
+                .consumerMainThread(CommanderPacket::handle).add();
+        CHANNEL.messageBuilder(CommandPacket.class, id, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(CommandPacket::encode).decoder(CommandPacket::decode)
+                .consumerMainThread(CommandPacket::handle).add();
     }
 
     public static void sendToPlayer(ServerPlayer player, Object message) {
@@ -53,7 +59,7 @@ public final class ModNetwork {
 
     /** Name and skin of a Nemesis, for every client. */
     public static void tellEveryone(MinecraftServer server, Rival rival) {
-        AppearancePacket packet = new AppearancePacket(rival.id(), rival.appearance());
+        AppearancePacket packet = new AppearancePacket(rival.id(), rival.appearance(), !Rivals.get(server).squads().awake(rival));
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             sendToPlayer(player, packet);
         }
@@ -61,7 +67,7 @@ public final class ModNetwork {
 
     public static void tellAbout(ServerPlayer player) {
         for (Rival rival : Rivals.get(player.server).all()) {
-            sendToPlayer(player, new AppearancePacket(rival.id(), rival.appearance()));
+            sendToPlayer(player, new AppearancePacket(rival.id(), rival.appearance(), !Rivals.get(player.server).squads().awake(rival)));
         }
     }
 

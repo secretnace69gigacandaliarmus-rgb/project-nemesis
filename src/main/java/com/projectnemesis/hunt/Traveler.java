@@ -5,7 +5,6 @@ import com.projectnemesis.rival.PortalMemory;
 import com.projectnemesis.rival.Rivals;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.village.poi.PoiManager;
 import net.minecraft.world.entity.ai.village.poi.PoiTypes;
 import net.minecraft.world.level.Level;
@@ -38,7 +37,8 @@ final class Traveler {
         this.portal = null;
     }
 
-    void follow(ServerLevel destination, LivingEntity prey) {
+    /** @param goal where he wants to be in the other dimension */
+    void follow(ServerLevel destination, BlockPos goal) {
         this.searching++;
         if (this.lookAgain-- <= 0) {
             this.lookAgain = 200;
@@ -62,7 +62,7 @@ final class Traveler {
         if (this.portal == null || this.navigator.failures() >= 6) {
             this.player.legs().stand();
             if (this.searching > OWN_WAY_TICKS) {
-                this.goOwnWay(destination, prey);
+                this.goOwnWay(destination, goal);
             }
         }
     }
@@ -83,7 +83,7 @@ final class Traveler {
                 .orElse(null);
     }
 
-    private void goOwnWay(ServerLevel destination, LivingEntity prey) {
+    private void goOwnWay(ServerLevel destination, BlockPos goal) {
         this.searching = 0;
         this.navigator.stop();
         boolean vanilla = destination.dimension() == Level.NETHER || this.player.level().dimension() == Level.NETHER
@@ -95,7 +95,7 @@ final class Traveler {
             this.player.changeDimension(destination);
             return;
         }
-        BlockPos spot = fromEnd ? destination.getSharedSpawnPos() : Rivals.placeNear(destination, prey.blockPosition(), this.player.getRandom(), 90);
+        BlockPos spot = fromEnd ? destination.getSharedSpawnPos() : Rivals.placeNear(destination, goal, this.player.getRandom(), 90);
         BlockPos top = destination.dimensionType().hasCeiling() ? spot : destination.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, spot);
         this.player.teleportTo(destination, top.getX() + 0.5, top.getY(), top.getZ() + 0.5, this.player.getYRot(), 0.0F);
     }

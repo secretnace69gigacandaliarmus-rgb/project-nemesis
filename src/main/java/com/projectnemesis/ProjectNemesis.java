@@ -1,6 +1,7 @@
 package com.projectnemesis;
 
 import com.mojang.logging.LogUtils;
+import com.projectnemesis.compat.Firearms;
 import com.projectnemesis.config.NemesisConfig;
 import com.projectnemesis.registry.ModCreativeTabs;
 import com.projectnemesis.registry.ModItems;
@@ -8,6 +9,7 @@ import com.projectnemesis.registry.ModMenus;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import org.slf4j.Logger;
 
@@ -26,6 +28,8 @@ public final class ProjectNemesis {
         ModMenus.register(modBus);
         ModCreativeTabs.register(modBus);
         NemesisConfig.register();
+        // Every mod is there by then, also a gun mod
+        modBus.addListener((FMLCommonSetupEvent event) -> event.enqueueWork(Firearms::find));
     }
 
     /** A resource name inside this mod, for example {@code projectnemesis:nemesis_tool}. */

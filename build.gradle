@@ -20,15 +20,21 @@ sourceSets {
         compileClasspath += sourceSets.main.output
         runtimeClasspath += sourceSets.main.output
     }
+    // A small mod of its own that tests the finished jar together with the real gun mod, see tools/gun-test.sh
+    guntest {
+        compileClasspath += sourceSets.main.output
+    }
 }
 
 configurations {
     gametestImplementation.extendsFrom implementation
     gametestRuntimeOnly.extendsFrom runtimeOnly
+    guntestImplementation.extendsFrom implementation
 }
 
 minecraft {
     mappings channel: mapping_channel, version: mapping_version
+    accessTransformer = file('src/main/resources/META-INF/accesstransformer.cfg')
     copyIdeResources = true
 
     runs {
@@ -53,9 +59,10 @@ minecraft {
         // Runs every test in com.projectnemesis.gametest on a real server: ./gradlew runGameTestServer
         gameTestServer {
             workingDirectory project.file('run-gametest')
-            // Instead of the normal tests: -Pproof fights before and after learning, -Pwild hunts through a normal world
+            // Instead of the normal tests: -Pproof fights before and after learning, -Pwild hunts through a normal world,
+            // -Pmeasure repeats a few situations many times and writes down what happens
             property 'forge.enabledGameTestNamespaces', project.hasProperty('proof') ? "${mod_id}_proof".toString()
-                    : project.hasProperty('wild') ? "${mod_id}_wild".toString() : mod_id
+                    : project.hasProperty('wild') ? "${mod_id}_wild".toString() : project.hasProperty('measure') ? "${mod_id}_measure".toString() : mod_id
             // -Pwild=5 chooses other places in the world
             property 'projectnemesis.places', (project.findProperty('wild') ?: '12').toString()
             mods {
@@ -82,10 +89,34 @@ minecraft {
 
 repositories {
     mavenCentral()
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'Modrinth'
+                url = 'https://api.modrinth.com/maven'
+            }
+        }
+        // ForgeGradle offers the translated version of the same files under a repository of its own
+        forRepositories(fg.repository)
+        filter {
+            includeGroup 'maven.modrinth'
+        }
+    }
+}
+
+configurations {
+    // The gun mod as it is published, for the test on a real server
+    guns {
+        transitive = false
+    }
 }
 
 dependencies {
     minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
+
+    // Only to compile against. Whoever wants guns installs the mod himself, without it nothing is missing.
+    compileOnly fg.deobf("maven.modrinth:timeless-and-classics-zero:${tacz_version}")
+    guns "maven.modrinth:timeless-and-classics-zero:${tacz_version}"
 
     testImplementation platform('org.junit:junit-bom:5.10.3')
     testImplementation 'org.junit.jupiter:junit-jupiter'
@@ -128,9 +159,29 @@ tasks.named('jar', Jar).configure {
     finalizedBy 'reobfJar'
 }
 
+tasks.register('guntestJar', Jar) {
+    from sourceSets.guntest.output
+    archiveBaseName = "${mod_id}-guntest"
+    destinationDirectory = layout.buildDirectory.dir('guntest')
+}
+
+reobf {
+    guntestJar {
+        // Without the finished mod it could not know that Nemesis is a player
+        libraries.from(sourceSets.main.output, sourceSets.main.compileClasspath)
+    }
+}
+
+// Everything that tools/gun-test.sh needs besides the finished jar
+tasks.register('prepareGunTest', Copy) {
+    dependsOn 'reobfGuntestJar'
+    from configurations.guns
+    into layout.buildDirectory.dir('guntest/tacz')
+}
+
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
-    options.compilerArgs << '-Xlint:deprecation'
+    options.compilerArgs += ['-Xlint:deprecation', '-Xmaxerrs', '1000']
 }
 
 tasks.named('test', Test).configure {

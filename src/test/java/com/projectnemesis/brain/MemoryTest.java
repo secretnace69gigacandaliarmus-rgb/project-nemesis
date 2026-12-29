@@ -91,6 +91,41 @@ class MemoryTest {
     }
 
     @Test
+    void remembersGunsWithAllTheirNumbers() {
+        Knowledge knowledge = new Knowledge();
+        PlayerProfile player = knowledge.player(UUID.randomUUID(), "Alex");
+        player.kitKnown = true;
+        player.guns = true;
+        player.kit.gun.damage = 9.5F;
+        player.kit.gun.magazine = 17;
+        player.kit.bullets = 51;
+        PlayerProfile loaded = Knowledge.load(knowledge.save()).knownPlayer(player.id);
+        assertTrue(loaded.guns && loaded.kit.gun.exists());
+        assertEquals(9.5F, loaded.kit.gun.damage);
+        assertEquals(17, loaded.kit.gun.magazine);
+        assertEquals(51, loaded.kit.bullets);
+    }
+
+    /** What version 1.0 has practiced does not fit into the larger brain, but what it knows does. */
+    @Test
+    void aLargerBrainKeepsWhatItKnowsAndPracticesAgain() {
+        Knowledge knowledge = new Knowledge();
+        PlayerProfile player = knowledge.player(UUID.randomUUID(), "Alex");
+        player.fights = 6;
+        player.dreams = 1500;
+        player.chance = 0.8F;
+        CompoundTag tag = knowledge.save();
+        assertFalse(Knowledge.load(tag).outgrown);
+        assertEquals(1500, Knowledge.load(tag).knownPlayer(player.id).dreams);
+        tag.putInt("DataVersion", 1);
+        Knowledge old = Knowledge.load(tag);
+        assertTrue(old.outgrown);
+        assertEquals(6, old.knownPlayer(player.id).fights);
+        assertEquals(0, old.knownPlayer(player.id).dreams);
+        assertTrue(old.knownPlayer(player.id).chance < 0.0F);
+    }
+
+    @Test
     void bossProfilesSurviveSaving() {
         Knowledge knowledge = new Knowledge();
         MobProfile boss = knowledge.mob("othermod:ancient_giant");
@@ -108,6 +143,16 @@ class MemoryTest {
         assertEquals(5.5F, loaded.traits.areaRadius);
         assertTrue(loaded.traits.boss);
         assertEquals(boss.confidence(), loaded.confidence());
+    }
+
+    @Test
+    void aRoarIsNotABite() {
+        Knowledge knowledge = new Knowledge();
+        MobProfile ravager = knowledge.mob("minecraft:ravager");
+        assertTrue(ravager.isBlow(true));
+        assertFalse(ravager.isBlow(false), "It moves its head for every bite, so this was something else");
+        assertFalse(Knowledge.load(knowledge.save()).knownMob("minecraft:ravager").isBlow(false), "He still knows that tomorrow");
+        assertTrue(new MobProfile("minecraft:slime").isBlow(false), "Some hit without moving anything");
     }
 
     @Test

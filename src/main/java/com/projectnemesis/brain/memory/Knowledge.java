@@ -18,8 +18,12 @@ import java.util.UUID;
  * lie in files of their own, see {@link BrainFiles}.
  */
 public final class Knowledge {
-    private static final int DATA_VERSION = 1;
+    private static final int DATA_VERSION = 2;
     private static final int DIARY = 40;
+    /** The region for fights with other Nemesis. */
+    public static final String OWN_KIND = "nemesis";
+    /** Added to the name of a region: the same opponent, but with guns. */
+    public static final String GUNS = "-guns";
 
     private final Map<UUID, PlayerProfile> players = new HashMap<>();
     private final Map<String, MobProfile> mobs = new HashMap<>();
@@ -31,6 +35,8 @@ public final class Knowledge {
     public int wins;
     public int losses;
     public long dreams;
+    /** From a version with a smaller brain. What he knows is still true, but he has to practice everything again. Not saved. */
+    public boolean outgrown;
 
     /**
      * Something that happened to him.
@@ -151,6 +157,7 @@ public final class Knowledge {
         k.wins = Math.max(0, tag.getInt("Wins"));
         k.losses = Math.max(0, tag.getInt("Losses"));
         k.dreams = Math.max(0L, tag.getLong("Dreams"));
+        k.outgrown = tag.getInt("DataVersion") < DATA_VERSION;
         for (Tag entry : tag.getList("Players", Tag.TAG_COMPOUND)) {
             try {
                 PlayerProfile profile = PlayerProfile.load((CompoundTag) entry);
@@ -172,6 +179,16 @@ public final class Knowledge {
         for (Tag entry : tag.getList("Diary", Tag.TAG_COMPOUND)) {
             CompoundTag line = (CompoundTag) entry;
             k.write(line.getLong("Time"), line.getString("Key"), line.getString("Who"), line.getInt("Number"));
+        }
+        if (k.outgrown) {
+            k.players.values().forEach(player -> {
+                player.dreams = 0;
+                player.chance = player.chanceAtFirst = -1.0F;
+            });
+            k.mobs.values().forEach(mob -> {
+                mob.dreams = 0;
+                mob.chance = mob.chanceAtFirst = -1.0F;
+            });
         }
         return k;
     }

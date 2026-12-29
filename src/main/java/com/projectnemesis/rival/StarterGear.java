@@ -4,11 +4,15 @@ import com.projectnemesis.body.Backpack;
 import com.projectnemesis.body.NemesisPlayer;
 import com.projectnemesis.brain.memory.Habit;
 import com.projectnemesis.brain.memory.PlayerProfile;
+import com.projectnemesis.compat.Firearms;
 import com.projectnemesis.config.NemesisConfig;
+import com.projectnemesis.squad.Loadout;
+import com.projectnemesis.squad.Squads;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.BowItem;
@@ -39,10 +43,14 @@ public final class StarterGear {
     private StarterGear() {
     }
 
-    public static void give(NemesisPlayer body, Rival rival, @Nullable ServerPlayer prey) {
-        ListTag wanted = rival.gear() != null ? rival.gear() : matching(body, rival, prey);
+    /**
+     * @param model the player whose gear is the measure, if nobody has chosen anything else
+     * @param fresh everything new, even if he still has it
+     */
+    public static void give(NemesisPlayer body, Rival rival, @Nullable ServerPlayer model, boolean fresh) {
+        ListTag wanted = wanted(body, rival, model);
         ListTag current = marked(body.getInventory());
-        if (sameItems(current, wanted)) {
+        if (!fresh && sameItems(current, wanted)) {
             return;
         }
         clearMarked(body.getInventory());
@@ -62,6 +70,21 @@ public final class StarterGear {
         }
         body.hands().backpack().forget();
         body.hands().backpack().dress();
+    }
+
+    /** What his team has agreed on, what is set in his editor, or the same as the other one has. */
+    private static ListTag wanted(NemesisPlayer body, Rival rival, @Nullable ServerPlayer model) {
+        Squads squads = Rivals.get(body.server).squads();
+        Loadout loadout = squads.loadoutOf(rival);
+        ListTag theirs = squads.gearOf(rival);
+        if (loadout == Loadout.LIKE_ME && theirs != null) {
+            return theirs;
+        }
+        return switch (loadout) {
+            case IRON, DIAMOND, NETHERITE -> armed(body, loadout);
+            case GUNS -> withGun(body, rival);
+            default -> rival.gear() != null ? rival.gear() : matching(body, rival, model);
+        };
     }
 
     /** From the numbers Minecraft uses in files (armor from 100, second hand 150) to the position in the inventory. */
@@ -129,7 +152,10 @@ public final class StarterGear {
         java.util.Map<String, Integer> sums = new java.util.HashMap<>();
         for (Tag entry : list) {
             ItemStack stack = ItemStack.of(((CompoundTag) entry).copy());
-            if (!stack.isEmpty()) {
+            if (Firearms.get().isGun(stack)) {
+                // Bullets and settings change all the time
+                sums.merge(Firearms.get().name(stack), stack.getCount(), Integer::sum);
+            } else if (!stack.isEmpty()) {
                 CompoundTag extra = stack.getTag() == null ? new CompoundTag() : stack.getTag().copy();
                 extra.remove("Damage");
                 sums.merge(stack.getItem().getDescriptionId() + extra, stack.getCount(), Integer::sum);
@@ -142,40 +168,114 @@ public final class StarterGear {
 
     private static ListTag matching(NemesisPlayer body, Rival rival, @Nullable ServerPlayer prey) {
         Inventory gear = new Inventory(body);
-        boolean known = prey != null && NemesisConfig.GEAR_LIKE_PREY.get() && hasAnything(prey);
-        if (known) {
-            for (EquipmentSlot slot : EquipmentSlot.values()) {
-                if (slot.isArmor()) {
-                    gear.setItem(ARMOR_SLOT + slot.getIndex(), copy(prey.getItemBySlot(slot)));
-                }
-            }
-            Inventory theirs = prey.getInventory();
-            ItemStack sword = best(theirs, stack -> !isAxe(stack) && Backpack.damage(stack) > 1.0, stack -> Backpack.damage(stack) * Math.min(2.0, Backpack.speed(stack)));
-            ItemStack axe = best(theirs, StarterGear::isAxe, Backpack::damage);
-            gear.setItem(0, copy(sword));
-            gear.setItem(1, axe.isEmpty() && hidesBehindShield(rival, prey) ? new ItemStack(axeLike(sword)) : copy(axe));
-            ItemStack bow = best(theirs, stack -> stack.getItem() instanceof BowItem || stack.getItem() instanceof CrossbowItem, stack -> 1.0 + stack.getEnchantmentTags().size());
-            gear.setItem(2, copy(bow));
-            if (!bow.isEmpty()) {
-                gear.setItem(9, new ItemStack(Items.ARROW, 32));
-            }
-            ItemStack apple = best(theirs, stack -> stack.is(Items.GOLDEN_APPLE) || stack.is(Items.ENCHANTED_GOLDEN_APPLE), ItemStack::getCount);
-            if (!apple.isEmpty()) {
-                gear.setItem(3, new ItemStack(Items.GOLDEN_APPLE, Math.min(8, apple.getCount())));
-            }
-            boolean shield = !best(theirs, Backpack::isShield, stack -> 1.0).isEmpty();
-            if (shield) {
-                gear.setItem(OFFHAND_SLOT, new ItemStack(Items.SHIELD));
-            }
+        if (prey != null && NemesisConfig.GEAR_LIKE_PREY.get() && hasAnything(prey)) {
+            copyFrom(prey, gear, hidesBehindShield(rival, prey));
         } else {
             gear.setItem(0, new ItemStack(Items.IRON_SWORD));
             gear.setItem(OFFHAND_SLOT, new ItemStack(Items.SHIELD));
         }
-        // What every player has with him on a journey
+        addProvisions(gear, 5);
+        return capture(gear);
+    }
+
+    /** The same as this player has with him, for a whole team. Also works for somebody in creative mode. */
+    public static ListTag like(ServerPlayer player) {
+        Inventory gear = new Inventory(player);
+        copyFrom(player, gear, false);
+        addProvisions(gear, 5);
+        return capture(gear);
+    }
+
+    private static void copyFrom(ServerPlayer other, Inventory gear, boolean axeNeeded) {
+        for (EquipmentSlot slot : EquipmentSlot.values()) {
+            if (slot.isArmor()) {
+                gear.setItem(ARMOR_SLOT + slot.getIndex(), copy(other.getItemBySlot(slot)));
+            }
+        }
+        Inventory theirs = other.getInventory();
+        ItemStack sword = best(theirs, stack -> !isAxe(stack) && !Firearms.get().isGun(stack) && Backpack.damage(stack) > 1.0,
+                stack -> Backpack.damage(stack) * Math.min(2.0, Backpack.speed(stack)));
+        ItemStack axe = best(theirs, StarterGear::isAxe, Backpack::damage);
+        gear.setItem(0, copy(sword));
+        gear.setItem(1, axe.isEmpty() && axeNeeded ? new ItemStack(axeLike(sword)) : copy(axe));
+        ItemStack bow = best(theirs, stack -> stack.getItem() instanceof BowItem || stack.getItem() instanceof CrossbowItem, stack -> 1.0 + stack.getEnchantmentTags().size());
+        gear.setItem(2, copy(bow));
+        if (!bow.isEmpty()) {
+            gear.setItem(9, new ItemStack(Items.ARROW, 32));
+        }
+        // The gun he is holding, or the one that lies closest to his hand
+        ItemStack held = other.getMainHandItem();
+        ItemStack gun = Firearms.get().isGun(held) ? held : best(theirs, Firearms.get()::isGun, stack -> 1.0);
+        if (!gun.isEmpty()) {
+            addGun(gear, gun, 8);
+        }
+        ItemStack apple = best(theirs, stack -> stack.is(Items.GOLDEN_APPLE) || stack.is(Items.ENCHANTED_GOLDEN_APPLE), ItemStack::getCount);
+        if (!apple.isEmpty()) {
+            gear.setItem(3, new ItemStack(Items.GOLDEN_APPLE, Math.min(8, apple.getCount())));
+        }
+        if (!best(theirs, Backpack::isShield, stack -> 1.0).isEmpty()) {
+            gear.setItem(OFFHAND_SLOT, new ItemStack(Items.SHIELD));
+        }
+    }
+
+    /** A gun with six magazines. */
+    private static void addGun(Inventory gear, ItemStack gun, int slot) {
+        ItemStack copy = Firearms.get().copy(gun);
+        gear.setItem(slot, copy);
+        int at = 18;
+        for (ItemStack ammo : Firearms.get().ammo(copy, Math.max(24, Firearms.get().loaded(copy) * 6))) {
+            if (at < ARMOR_SLOT) {
+                gear.setItem(at++, ammo);
+            }
+        }
+    }
+
+    /** What every player has with him on a journey. */
+    private static void addProvisions(Inventory gear, int slot) {
         gear.setItem(4, new ItemStack(Items.COOKED_BEEF, 24));
-        gear.setItem(5, new ItemStack(Items.IRON_PICKAXE));
-        gear.setItem(6, new ItemStack(Items.IRON_SHOVEL));
-        gear.setItem(7, new ItemStack(Items.COBBLESTONE, 64));
+        gear.setItem(slot, new ItemStack(Items.IRON_PICKAXE));
+        gear.setItem(slot + 1, new ItemStack(Items.IRON_SHOVEL));
+        gear.setItem(slot + 2, new ItemStack(Items.COBBLESTONE, 64));
+    }
+
+    // ------------------------------------------------------------------ Gear for a whole team
+
+    private static ListTag armed(NemesisPlayer body, Loadout loadout) {
+        Item[] things = switch (loadout) {
+            case NETHERITE -> new Item[]{Items.NETHERITE_HELMET, Items.NETHERITE_CHESTPLATE, Items.NETHERITE_LEGGINGS, Items.NETHERITE_BOOTS, Items.NETHERITE_SWORD, Items.NETHERITE_AXE};
+            case DIAMOND -> new Item[]{Items.DIAMOND_HELMET, Items.DIAMOND_CHESTPLATE, Items.DIAMOND_LEGGINGS, Items.DIAMOND_BOOTS, Items.DIAMOND_SWORD, Items.DIAMOND_AXE};
+            default -> new Item[]{Items.IRON_HELMET, Items.IRON_CHESTPLATE, Items.IRON_LEGGINGS, Items.IRON_BOOTS, Items.IRON_SWORD, Items.IRON_AXE};
+        };
+        Inventory gear = new Inventory(body);
+        wear(gear, things);
+        gear.setItem(0, new ItemStack(things[4]));
+        gear.setItem(1, new ItemStack(things[5]));
+        gear.setItem(2, new ItemStack(Items.BOW));
+        gear.setItem(9, new ItemStack(Items.ARROW, 48));
+        gear.setItem(3, new ItemStack(Items.GOLDEN_APPLE, 3));
+        gear.setItem(OFFHAND_SLOT, new ItemStack(Items.SHIELD));
+        addProvisions(gear, 5);
+        return capture(gear);
+    }
+
+    private static void wear(Inventory gear, Item[] armor) {
+        for (int i = 0; i < 4; i++) {
+            gear.setItem(ARMOR_SLOT + 3 - i, new ItemStack(armor[i]));
+        }
+    }
+
+    /** Without a gun mod they get a bow instead. The choice depends on him and on how often he has died, so it stays the same in between. */
+    private static ListTag withGun(NemesisPlayer body, Rival rival) {
+        ItemStack gun = Firearms.get().random(RandomSource.create(rival.id().getLeastSignificantBits() * 31L + rival.deaths() * 7919L));
+        if (gun.isEmpty()) {
+            return armed(body, Loadout.IRON);
+        }
+        Inventory gear = new Inventory(body);
+        wear(gear, new Item[]{Items.IRON_HELMET, Items.IRON_CHESTPLATE, Items.IRON_LEGGINGS, Items.IRON_BOOTS});
+        addGun(gear, gun, 0);
+        gear.setItem(1, new ItemStack(Items.IRON_SWORD));
+        gear.setItem(3, new ItemStack(Items.GOLDEN_APPLE, 3));
+        addProvisions(gear, 5);
         return capture(gear);
     }
 
@@ -201,7 +301,7 @@ public final class StarterGear {
     }
 
     private static boolean hasAnything(ServerPlayer prey) {
-        if (prey.getArmorValue() > 0) {
+        if (prey.getArmorValue() > 0 || !best(prey.getInventory(), Firearms.get()::isGun, stack -> 1.0).isEmpty()) {
             return true;
         }
         return !best(prey.getInventory(), stack -> Backpack.damage(stack) > 1.0, Backpack::damage).isEmpty();
@@ -215,6 +315,9 @@ public final class StarterGear {
     private static ItemStack copy(ItemStack stack) {
         if (stack.isEmpty()) {
             return ItemStack.EMPTY;
+        }
+        if (Firearms.get().isGun(stack)) {
+            return Firearms.get().copy(stack);
         }
         ItemStack copy = new ItemStack((ItemLike) stack.getItem());
         EnchantmentHelper.setEnchantments(EnchantmentHelper.getEnchantments(stack), copy);

@@ -1,5 +1,6 @@
 package com.projectnemesis.brain.sense;
 
+import com.projectnemesis.brain.fight.Fight;
 import com.projectnemesis.brain.fight.Surroundings;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.BlockTags;
@@ -143,38 +144,63 @@ public final class Surveyor {
         double dz = other.getZ() - me.getZ();
         double distance = Math.sqrt(dx * dx + dz * dz);
         double end = distance - (me.getBbWidth() + other.getBbWidth()) * 0.5 - 0.6;
-        int level = Mth.floor(me.getY() + 0.2);
+        Line line = new Line(Mth.floor(me.getY() + 0.2));
+        if (this.follow(line, me.position(), dx / distance, dz / distance, end) < end) {
+            return false;
+        }
+        double up = other.getY() - line.height;
+        return up < 2.3 && up > -3.5;
+    }
+
+    /** How far somebody can run straight towards a place before something is in his way. */
+    public double runsFree(Vec3 from, Vec3 to) {
+        double dx = to.x - from.x;
+        double dz = to.z - from.z;
+        double distance = Math.sqrt(dx * dx + dz * dz);
+        return distance < 0.5 ? distance : this.follow(new Line(Mth.floor(from.y + 0.2)), from, dx / distance, dz / distance, distance);
+    }
+
+    /** Height of the feet while walking along a straight line. */
+    private static final class Line {
+        private int height;
+
+        private Line(int height) {
+            this.height = height;
+        }
+    }
+
+    /** Walks along a line in his mind, up and down single steps. Returns how far he gets. */
+    private double follow(Line line, Vec3 from, double x, double z, double end) {
         int lastX = Integer.MAX_VALUE;
         int lastZ = Integer.MAX_VALUE;
         for (double s = 0.5; s <= end; s += 0.5) {
-            int bx = Mth.floor(me.getX() + dx / distance * s);
-            int bz = Mth.floor(me.getZ() + dz / distance * s);
+            int bx = Mth.floor(from.x + x * s);
+            int bz = Mth.floor(from.z + z * s);
             if (bx == lastX && bz == lastZ) {
                 continue;
             }
             lastX = bx;
             lastZ = bz;
-            double feet = this.solid(bx, level, bz);
-            if (feet > 0.6 || this.solid(bx, level + 1, bz) > 0.0) {
-                if (feet <= 0.0 || feet > 1.01 || this.solid(bx, level + 1, bz) > 0.6 || this.solid(bx, level + 2, bz) > 0.0) {
-                    return false;
+            double feet = this.solid(bx, line.height, bz);
+            if (feet > 0.6 || this.solid(bx, line.height + 1, bz) > 0.0) {
+                if (feet <= 0.0 || feet > 1.01 || this.solid(bx, line.height + 1, bz) > 0.6 || this.solid(bx, line.height + 2, bz) > 0.0) {
+                    return s - 0.5;
                 }
-                level++;
+                line.height++;
             }
             int fall = 0;
-            while (this.solid(bx, level - 1, bz) == 0.0 && this.solid(bx, level, bz) == 0.0 && !hurts(this.block(bx, level, bz))
-                    && !this.block(bx, level, bz).getFluidState().is(FluidTags.WATER)) {
-                level--;
+            while (this.solid(bx, line.height - 1, bz) == 0.0 && this.solid(bx, line.height, bz) == 0.0 && !hurts(this.block(bx, line.height, bz))
+                    && !this.block(bx, line.height, bz).getFluidState().is(FluidTags.WATER)) {
+                line.height--;
                 if (++fall > 3) {
-                    return false;
+                    return s - 0.5;
                 }
             }
-            if (hurts(this.block(bx, level, bz)) || hurts(this.block(bx, level - 1, bz))) {
-                return false;
+            if (hurts(this.block(bx, line.height, bz)) || hurts(this.block(bx, line.height - 1, bz))) {
+                return s - 0.5;
             }
         }
-        double up = other.getY() - level;
-        return up < 2.3 && up > -3.5;
+        return Math.max(0.0, end);
     }
 
     /** Whether he sees somebody: a free line from eye to eye or to the chest. */
@@ -184,6 +210,66 @@ public final class Surveyor {
 
     public static boolean free(Entity viewer, Vec3 from, Vec3 to) {
         return viewer.level().clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, viewer)).getType() == HitResult.Type.MISS;
+    }
+
+    private static final double[] HIDE_AT = {1.2, 2.4, 3.6, 4.8};
+
+    /**
+     * Looks for the next place where the opponent cannot see him, and for one from which he sees the opponent. Needs
+     * {@link #look} first. {@code fx, fz} points at the opponent.
+     */
+    public void cover(LivingEntity me, LivingEntity foe, double fx, double fz, Surroundings out) {
+        out.cover = out.peek = Surroundings.VIEW;
+        out.coverOctant = out.peekOctant = -1;
+        Vec3 eye = foe.getEyePosition();
+        Vec3 chest = foe.position().add(0.0, foe.getBbHeight() * 0.65, 0.0);
+        if (this.hidden(me, eye, me.getX(), me.getY(), me.getZ())) {
+            out.cover = 0.0F;
+        }
+        if (out.sight) {
+            out.peek = 0.0F;
+        }
+        for (int octant = 0; octant < 8; octant++) {
+            double free = Math.min(out.clear[octant], out.drop[octant]) - 0.4;
+            double f = Math.cos(octant * Math.PI / 4.0);
+            double l = Math.sin(octant * Math.PI / 4.0);
+            double dx = fx * f + fz * l;
+            double dz = fz * f - fx * l;
+            for (double away : HIDE_AT) {
+                if (away > free || away >= out.cover && away >= out.peek) {
+                    break;
+                }
+                double px = me.getX() + dx * away;
+                double pz = me.getZ() + dz * away;
+                double feet = this.feet(px, me.getY(), pz);
+                if (away < out.cover && this.hidden(me, eye, px, feet, pz)) {
+                    out.cover = (float) away;
+                    out.coverOctant = octant;
+                }
+                if (away < out.peek && free(me, new Vec3(px, feet + 1.62, pz), chest)) {
+                    out.peek = (float) away;
+                    out.peekOctant = octant;
+                }
+            }
+        }
+    }
+
+    private boolean hidden(Entity me, Vec3 eye, double x, double y, double z) {
+        return !free(me, eye, new Vec3(x, y + 1.6, z)) && !free(me, eye, new Vec3(x, y + 0.7, z));
+    }
+
+    /** Where he would stand at this place, one block up or a few down. */
+    private double feet(double x, double y, double z) {
+        int bx = Mth.floor(x);
+        int bz = Mth.floor(z);
+        int level = Mth.floor(y + 0.2);
+        if (this.solid(bx, level, bz) > 0.0) {
+            return level + 1;
+        }
+        for (int i = 0; i < 3 && this.solid(bx, level - 1, bz) == 0.0; i++) {
+            level--;
+        }
+        return level;
     }
 
     /** The projectile that will reach him first. His own do not count, and neither do arrows that are stuck in the ground. */
@@ -196,7 +282,8 @@ public final class Surveyor {
             }
             Vec3 speed = shot.getDeltaMovement();
             double flat = Math.sqrt(speed.x * speed.x + speed.z * speed.z);
-            if (flat < 0.05) {
+            if (flat < 0.05 || flat > Fight.VISIBLE_SPEED) {
+                // Nobody sees a bullet coming
                 continue;
             }
             double px = me.getX() - shot.getX();

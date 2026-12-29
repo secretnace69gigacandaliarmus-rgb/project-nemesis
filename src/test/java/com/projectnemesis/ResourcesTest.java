@@ -2,12 +2,18 @@ package com.projectnemesis;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.projectnemesis.hunt.Hunter;
+import com.projectnemesis.squad.Duty;
+import com.projectnemesis.squad.Loadout;
+import com.projectnemesis.squad.Match;
+import com.projectnemesis.squad.Squad;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.MatchResult;
@@ -60,6 +66,44 @@ class ResourcesTest {
         }
         // "arms." is completed by the name of the value
         missing.remove("gui.projectnemesis.arms.");
+        assertTrue(missing.isEmpty(), "Missing texts: " + missing);
+    }
+
+    @Test
+    void theCommanderScreenHasAllItsTexts() throws IOException {
+        Set<String> known = json("lang/en_us.json").keySet();
+        String code = Files.readString(SOURCES.resolve("com/projectnemesis/client/screen/CommanderScreen.java"));
+        String prefix = "gui.projectnemesis.commander.";
+        TreeSet<String> missing = new TreeSet<>();
+        collect(Pattern.compile("(?<![.\\w])text\\(\"([a-z_.]*[a-z_])\""), code, prefix, "", known, missing);
+        collect(Pattern.compile("this\\.button\\(\"([a-z_]+)\""), code, prefix, "", known, missing);
+        collect(Pattern.compile("(?:this\\.button|tip)\\(\"([a-z_]+)\""), code, prefix, ".tooltip", known, missing);
+        assertTrue(missing.isEmpty(), "Missing texts: " + missing);
+    }
+
+    /** Orders, gear, games and activities get their texts from the name of the value. */
+    @Test
+    void everyChoiceHasAName() throws IOException {
+        Set<String> known = json("lang/en_us.json").keySet();
+        TreeSet<String> missing = new TreeSet<>();
+        for (Duty duty : Duty.values()) {
+            missing.add(duty.key());
+            missing.add(duty.key() + ".tooltip");
+        }
+        for (Loadout loadout : Loadout.values()) {
+            missing.add(loadout.key());
+            missing.add(loadout.key() + ".tooltip");
+        }
+        for (Match.Mode mode : Match.Mode.values()) {
+            missing.add(mode.key());
+            missing.add(mode.key() + ".tooltip");
+            missing.add(mode.key() + ".goal");
+        }
+        for (Hunter.Activity activity : Hunter.Activity.values()) {
+            missing.add("activity.projectnemesis." + activity.name().toLowerCase(Locale.ROOT));
+        }
+        Squad.COLORS.forEach(color -> missing.add("color.projectnemesis." + color.getName()));
+        missing.removeAll(known);
         assertTrue(missing.isEmpty(), "Missing texts: " + missing);
     }
 

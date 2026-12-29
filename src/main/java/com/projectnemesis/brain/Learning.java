@@ -2,9 +2,10 @@ package com.projectnemesis.brain;
 
 import com.projectnemesis.ProjectNemesis;
 import com.projectnemesis.brain.dream.RealOpponent;
-import com.projectnemesis.brain.dream.Records;
 import com.projectnemesis.brain.fight.Aim;
+import com.projectnemesis.brain.fight.Gun;
 import com.projectnemesis.brain.fight.Kit;
+import com.projectnemesis.brain.fight.Style;
 import com.projectnemesis.brain.memory.BrainMemory;
 import com.projectnemesis.brain.memory.Knowledge;
 import com.projectnemesis.brain.memory.MobProfile;
@@ -15,6 +16,7 @@ import com.projectnemesis.brain.plan.Personality;
 import com.projectnemesis.config.NemesisConfig;
 import net.minecraft.server.MinecraftServer;
 
+import java.util.Comparator;
 import java.util.Random;
 import java.util.UUID;
 
@@ -27,6 +29,10 @@ public final class Learning {
     private static final float GOOD_ENOUGH = 0.85F;
     /** But not more often than this. Then he needs a real fight to learn something new. */
     private static final int MAX_PRACTICES = 5;
+    /** Several Nemesis can fight each other all day long. So often they think about it, in ticks. */
+    private static final long OWN_KIND_PAUSE = 20L * 60L * 10L;
+    /** Mobs he practices against right after he has got a larger brain. */
+    private static final int RELEARN_MOBS = 6;
 
     private final MinecraftServer server;
     private final UUID id;
@@ -36,6 +42,7 @@ public final class Learning {
     private Personality personality;
     /** What he had with him in the last fight. */
     private final Kit lastKit = new Kit();
+    private long lastOwnKind = -OWN_KIND_PAUSE;
 
     public Learning(MinecraftServer server, UUID id, BrainMemory memory, Dreamer dreamer, Personality personality) {
         this.server = server;
@@ -69,8 +76,11 @@ public final class Learning {
         this.lastKit.set(kit);
     }
 
-    Region region(Opponent opponent) {
-        return this.memory.region(opponent.key, opponent.isPlayer() ? Instinct.get().player : Instinct.get().mob);
+    /** @param guns at least one of the two has a gun. This is a different kind of fight, so it has a region of its own. */
+    Region region(Opponent opponent, boolean guns) {
+        Instinct instinct = Instinct.get();
+        return !opponent.isPlayer() ? this.memory.region(opponent.key, instinct.mob)
+                : guns ? this.memory.region(opponent.key + Knowledge.GUNS, instinct.gun) : this.memory.region(opponent.key, instinct.player);
     }
 
     private long now() {
@@ -88,7 +98,12 @@ public final class Learning {
         if (opponent.player != null) {
             PlayerProfile player = opponent.player;
             player.fought(result, opponent.dealt, opponent.taken, this.now());
+            player.guns = opponent.guns;
             effort = result > 0 ? 24.0 : result < 0 ? 16.0 : 6.0;
+            if (!opponent.real) {
+                // Always the same sparring partner, so there is less and less to learn
+                effort *= 0.5 / Math.sqrt(1.0 + player.fights * 0.15);
+            }
         } else {
             MobProfile mob = opponent.mob;
             mob.fights++;
@@ -107,13 +122,15 @@ public final class Learning {
         } else if (result < 0) {
             knowledge.losses++;
         }
-        boolean important = opponent.player != null || opponent.mob.traits.boss || result < 0;
+        boolean important = opponent.real || opponent.mob != null && (opponent.mob.traits.boss || result < 0) || opponent.player != null && result < 0;
         if (important && result != 0) {
             knowledge.write(this.now(), result > 0 ? "won" : "lost", name, 0);
         }
         this.levelUp(before);
-        if (opponent.player != null) {
+        if (opponent.real) {
             this.dreamAbout(opponent.player);
+        } else if (opponent.player != null) {
+            this.dreamAboutOwnKind(opponent);
         } else if (result < 0 || opponent.mob.traits.boss || opponent.mob.dreams == 0 && opponent.mob.fights >= 2
                 || opponent.mob.chance >= 0.0F && opponent.mob.chance < GOOD_ENOUGH && opponent.mob.fights % 4 == 0) {
             this.dreamAbout(opponent.mob);
@@ -129,27 +146,39 @@ public final class Learning {
 
     // ------------------------------------------------------------------ Dreams
 
-    private Dreamer.Order order(String key, String name, Region start, Records moments, Region mirror, PlayerProfile player, MobProfile mob) {
+    /** Everything that is the same for every opponent. */
+    private Dreamer.Order order(String key, String name, Region start, Kit mine) {
         double experience = this.knowledge().experience;
         Aim aim = new Aim();
         Skill.apply(aim, experience);
-        Kit theirs = player == null ? null : player.kitKnown ? player.kit.copy() : RealOpponent.guessKit(this.lastKit, this.random);
-        float danger = player != null ? player.danger.ratio() : mob.danger.ratio();
-        int met = player != null ? player.fights : mob.fights;
-        return new Dreamer.Order(this.id, key, name, start, aim.speed, aim.jitter, Skill.delay(experience), this.courage(), this.lastKit.copy(),
-                moments, mirror, theirs, player == null ? null : player.style(),
-                mob == null ? null : mob.traits.copy(), mob == null ? 1 : mob.group,
-                danger, met, mob == null ? 1.0F : mob.toughness, NemesisConfig.CALM.get().floatValue(), NemesisConfig.DREAM_DECISIONS.get());
+        return new Dreamer.Order(this.id, key, name, start, aim.speed, aim.jitter, Skill.delay(experience), this.courage(), mine,
+                NemesisConfig.CALM.get().floatValue(), NemesisConfig.DREAM_DECISIONS.get());
+    }
+
+    /** Without the gun, for practice with other weapons. */
+    private static Kit withoutGun(Kit kit) {
+        Kit copy = kit.copy();
+        copy.gun.set(new Gun());
+        copy.bullets = 0;
+        return copy;
     }
 
     public boolean dreamAbout(PlayerProfile player) {
         if (!NemesisConfig.LEARNING.get()) {
             return false;
         }
-        String key = Knowledge.playerKey(player.id);
-        Records moments = this.memory.records(player.id).copy();
-        Dreamer.Order order = this.order(key, player.name, this.memory.region(key, Instinct.get().player), moments,
-                this.memory.mirror(player.id), player, null);
+        boolean guns = player.guns;
+        String key = Knowledge.playerKey(player.id) + (guns ? Knowledge.GUNS : "");
+        Kit theirs = player.kitKnown ? player.kit.copy() : RealOpponent.guessKit(this.lastKit, this.random);
+        Dreamer.Order order = this.order(key, player.name, this.memory.region(key, guns ? Instinct.get().gun : Instinct.get().player),
+                guns ? this.lastKit.copy() : withoutGun(this.lastKit));
+        order.guns = guns;
+        order.moments = this.memory.records(player.id).copy();
+        order.mirror = this.memory.mirror(player.id);
+        order.theirs = guns ? theirs : withoutGun(theirs);
+        order.style = player.style();
+        order.danger = player.danger.ratio();
+        order.met = player.fights;
         return this.dreamer.dream(order, result -> {
             player.practices++;
             if (result.mirror() != null) {
@@ -170,12 +199,51 @@ public final class Learning {
         });
     }
 
+    /** Practices against somebody like himself. What he learns there he uses against every other Nemesis. */
+    private void dreamAboutOwnKind(Opponent opponent) {
+        long now = this.now();
+        if (!NemesisConfig.LEARNING.get() || this.dreamer.busy() || now - this.lastOwnKind < OWN_KIND_PAUSE) {
+            return;
+        }
+        this.lastOwnKind = now;
+        PlayerProfile player = opponent.player;
+        boolean guns = opponent.guns;
+        String key = Knowledge.OWN_KIND + (guns ? Knowledge.GUNS : "");
+        Dreamer.Order order = this.order(key, player.name, this.memory.region(key, guns ? Instinct.get().gun : Instinct.get().player),
+                guns ? this.lastKit.copy() : withoutGun(this.lastKit));
+        order.guns = guns;
+        order.theirs = guns ? opponent.kit.copy() : withoutGun(opponent.kit);
+        order.style = new Style();
+        order.style.delay = order.delay;
+        order.style.turnSpeed = order.turnSpeed;
+        order.style.jitter = order.jitter;
+        order.masters = 0.85F;
+        order.kin = true;
+        this.dreamer.dream(order, result -> {
+            if (result.helped()) {
+                this.memory.learned(key, result.region());
+            }
+            player.chance = result.chance();
+            if (player.chanceAtFirst < 0.0F) {
+                player.chanceAtFirst = result.before();
+            }
+            player.dreams += result.fights();
+            this.woke(player.name, result);
+        });
+    }
+
     public boolean dreamAbout(MobProfile mob) {
         if (!NemesisConfig.LEARNING.get()) {
             return false;
         }
         String key = Knowledge.mobKey(mob.key);
-        Dreamer.Order order = this.order(key, mob.key, this.memory.region(key, Instinct.get().mob), null, null, null, mob);
+        Dreamer.Order order = this.order(key, mob.key, this.memory.region(key, Instinct.get().mob), this.lastKit.copy());
+        order.guns = this.lastKit.gun.exists();
+        order.traits = mob.traits.copy();
+        order.group = mob.group;
+        order.danger = mob.danger.ratio();
+        order.met = mob.fights;
+        order.toughness = mob.toughness;
         return this.dreamer.dream(order, result -> {
             if (result.helped()) {
                 this.memory.learned(key, result.region());
@@ -199,6 +267,19 @@ public final class Learning {
         this.levelUp(before);
         ProjectNemesis.LOGGER.info("Nemesis has imagined {} fights against {}. His chance to win went from {} % to {} %{}.", result.fights(), name,
                 Math.round(result.before() * 100.0F), Math.round(result.after() * 100.0F), result.helped() ? "" : ", so he stays as he was");
+    }
+
+    /**
+     * His brain has become larger, so he starts practicing against everybody he knows: first the players, then the strongest
+     * mobs.
+     */
+    public void relearn() {
+        this.knowledge().outgrown = false;
+        this.knowledge().write(this.now(), "grown", "", Instinct.get().size() / 100_000);
+        this.knowledge().players().stream().filter(player -> player.fights > 0).sorted(Comparator.comparingLong(player -> -player.lastMet))
+                .forEach(this::dreamAbout);
+        this.knowledge().mobs().stream().filter(mob -> mob.fights > 0 && (mob.traits.boss || mob.losses > 0))
+                .sorted(Comparator.comparingInt(mob -> mob.wins - mob.losses)).limit(RELEARN_MOBS).toList().forEach(this::dreamAbout);
     }
 
     /** Goes on practicing against a player who is still too strong. Called now and then while nothing else happens. */

@@ -9,11 +9,11 @@ public final class NativeKernel extends Kernel {
     }
 
     @Override
-    public native void forward(float[] a, int aOffset, float[] w, float[] out, int outOffset, int m, int k, int n);
+    public native void forward(float[] a, int aOffset, float[][] w, float[] out, int outOffset, int m, int k, int n);
 
     @Override
-    public native void gradient(float[] a, int aOffset, float[] d, float[] grad, int m, int k, int n);
+    public native void gradient(float[] a, int aOffset, float[] d, float[][] grad, int m, int k, int n);
 
     @Override
-    public native void backward(float[] d, float[] w, float[] out, int m, int k, int n);
+    public native void backward(float[] d, float[][] w, float[] out, int m, int k, int n);
 }

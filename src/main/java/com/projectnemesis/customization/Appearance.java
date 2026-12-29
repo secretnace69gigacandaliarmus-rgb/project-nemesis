@@ -1,5 +1,6 @@
 package com.projectnemesis.customization;
 
+import net.minecraft.ChatFormatting;
 import net.minecraft.SharedConstants;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -40,6 +41,11 @@ public record Appearance(String name, String color, boolean nameVisible, String 
         TextColor parsed = parseColor(color);
         color = parsed == null ? DEFAULT_COLOR : toHex(parsed);
         skin = SkinSource.parse(skin).text();
+    }
+
+    /** The name of one who is switched off. */
+    public static Component off(Component name) {
+        return Component.empty().append(name).append(Component.translatable("gui.projectnemesis.off").withStyle(ChatFormatting.GRAY));
     }
 
     /** The name in its color, or null for the default name. White means no color at all, so menus stay readable. */

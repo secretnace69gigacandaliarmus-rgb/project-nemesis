@@ -41,7 +41,11 @@ public final class NemesisConfig {
     public static final ForgeConfigSpec.BooleanValue GEAR_LIKE_PREY;
 
     // ------------------------------------------------------------------ World
-    public static final ForgeConfigSpec.IntValue MAX_ACTIVE;
+    public static final ForgeConfigSpec.IntValue MOST_AT_ONCE;
+    public static final ForgeConfigSpec.BooleanValue TOOL_FOR_EVERYONE;
+    public static final ForgeConfigSpec.BooleanValue GUARDS_CATCH_UP;
+    public static final ForgeConfigSpec.IntValue TREASURE_DISTANCE;
+    public static final ForgeConfigSpec.DoubleValue SEARCH_BUDGET;
     public static final ForgeConfigSpec.BooleanValue PLAYS_ALONE;
     public static final ForgeConfigSpec.BooleanValue APPEARS_BY_HIMSELF;
     public static final ForgeConfigSpec.IntValue APPEARS_AFTER;
@@ -93,8 +97,20 @@ public final class NemesisConfig {
                 .define("gearLikePrey", true);
         BUILDER.pop();
 
+        BUILDER.comment("Teams, orders and games").push("teams");
+        TOOL_FOR_EVERYONE = BUILDER.comment("Whether players in survival mode without operator rights may use the commander tool as well.",
+                "Changing his skin and his gear stays reserved for creative mode and operators.").define("commanderForEveryone", false);
+        GUARDS_CATCH_UP = BUILDER.comment("Whether bodyguards who were left far behind appear next to the one they guard, like tamed wolves do.")
+                .define("guardsCatchUp", true);
+        TREASURE_DISTANCE = BUILDER.comment("So many blocks away from its place a treasure counts as stolen, if the thief has no base.")
+                .defineInRange("treasureDistance", 60, 10, 1000);
+        SEARCH_BUDGET = BUILDER.comment("Milliseconds per tick that all Nemesis together may spend on looking for ways. A tick has 50.")
+                .defineInRange("searchMilliseconds", 5.0, 0.5, 40.0);
+        BUILDER.pop();
+
         BUILDER.push("world");
-        MAX_ACTIVE = BUILDER.comment("Most Nemesis at the same time.").defineInRange("maxActive", 4, 1, 50);
+        MOST_AT_ONCE = BUILDER.comment("Most Nemesis at the same time. Every one of them thinks and moves like a player, so many of them need a fast computer.")
+                .defineInRange("mostAtOnce", 16, 1, 60);
         PLAYS_ALONE = BUILDER.comment("Whether he stays in the game when no real player is online. This costs performance on a server that would be idle otherwise.")
                 .define("playsAlone", false);
         APPEARS_BY_HIMSELF = BUILDER.comment("Whether a Nemesis joins a world on his own, without a summoning item.").define("appearsByHimself", false);
@@ -104,7 +120,7 @@ public final class NemesisConfig {
         BUILDER.pop();
     }
 
-    private static final ForgeConfigSpec SPEC = BUILDER.build();
+    public static final ForgeConfigSpec SPEC = BUILDER.build();
 
     private NemesisConfig() {
     }

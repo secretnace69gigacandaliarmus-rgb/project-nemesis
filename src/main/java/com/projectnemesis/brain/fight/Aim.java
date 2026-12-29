@@ -11,13 +11,35 @@ public final class Aim {
     private float driftYaw;
     private float driftPitch;
 
+    /** A rifle against the shoulder is steadier than a sword in the hand. */
+    private float hold = 1.0F;
+
     // Where to look
     public float yaw;
     public float pitch;
 
+    /** How much his hand shakes with what he holds, in degrees. */
+    public static float shake(FighterState me, float jitter) {
+        return jitter * steadiness(me);
+    }
+
+    private static float steadiness(FighterState me) {
+        return me.held == FighterState.GUN ? 0.65F - 0.2F * me.sights : 1.0F;
+    }
+
+    public void hold(FighterState me) {
+        this.hold = steadiness(me);
+    }
+
+    /** The recoil of one shot. */
+    public void kick(FighterState me, float strength, Random random) {
+        me.pitch = Math.max(-90.0F, me.pitch - strength * (0.5F + random.nextFloat() * 0.5F));
+        me.yaw = Rules.wrapDegrees(me.yaw + strength * (random.nextFloat() - 0.5F));
+    }
+
     public void turn(FighterState me, float wantedYaw, float wantedPitch, Random random) {
-        this.driftYaw = this.driftYaw * 0.85F + (float) random.nextGaussian() * this.jitter * 0.5F;
-        this.driftPitch = this.driftPitch * 0.85F + (float) random.nextGaussian() * this.jitter * 0.35F;
+        this.driftYaw = this.driftYaw * 0.85F + (float) random.nextGaussian() * this.jitter * this.hold * 0.5F;
+        this.driftPitch = this.driftPitch * 0.85F + (float) random.nextGaussian() * this.jitter * this.hold * 0.35F;
         float yawStep = Rules.wrapDegrees(wantedYaw + this.driftYaw - me.yaw) * 0.7F;
         float pitchStep = (wantedPitch + this.driftPitch - me.pitch) * 0.7F;
         me.yaw = Rules.wrapDegrees(me.yaw + Math.max(-this.speed, Math.min(this.speed, yawStep)));
@@ -57,5 +79,37 @@ public final class Aim {
             this.yaw = Rules.yawTo(dx, dz);
         }
         this.pitch = Rules.pitchTo(dx, aimY - ey, dz);
+    }
+
+    /** The same for a gun. Bullets are so fast that the reaction time matters more than their flight. */
+    public void gun(FighterState me, FighterState foe, int delay, Gun gun, boolean mob) {
+        double ex = me.x;
+        double ey = me.y + me.eye;
+        double ez = me.z;
+        double range = Math.sqrt((foe.x - ex) * (foe.x - ex) + (foe.z - ez) * (foe.z - ez));
+        double flight = 1.0 + range / Math.max(1.0, gun.speed);
+        double ahead = Math.max(0.0, delay + flight - Rules.bulletLag(mob));
+        double dx = foe.x + foe.vx * ahead - ex;
+        double dz = foe.z + foe.vz * ahead - ez;
+        double y = foe.y + (foe.onGround ? 0.0 : foe.vy * Math.min(ahead, 3.0));
+        // Explosions work best at the feet, and the head is only worth it if he can hit it
+        double off = Math.toRadians(Math.sqrt(square(Gun.degrees(gun.spread(me.sights))) + square(shake(me, this.jitter) * 0.7))) * range;
+        double height = gun.blast > 0.0F ? foe.height * 0.15 : off < 0.16 * (gun.head > 1.05F ? 1.0 : 0.0) ? foe.eye : foe.height * 0.62;
+        double drop = 0.5 * 0.15 * (flight - 1.0) * (flight - 1.0);
+        this.yaw = dx * dx + dz * dz < 1.0E-4 ? me.yaw : Rules.yawTo(dx, dz);
+        this.pitch = Rules.pitchTo(dx, y + height + drop - ey, dz);
+    }
+
+    private static double square(double value) {
+        return value * value;
+    }
+
+    /** Whether the opponent is so close to the crosshair that it is worth a bullet. */
+    public boolean onTarget(FighterState me, FighterState foe, Gun gun) {
+        double range = Math.max(0.5, Math.sqrt((foe.x - me.x) * (foe.x - me.x) + (foe.z - me.z) * (foe.z - me.z)));
+        float scatter = Gun.degrees(gun.spread(me.sights));
+        float wide = (float) Math.toDegrees(Math.atan(foe.width * 0.6 / range)) + scatter;
+        float high = (float) Math.toDegrees(Math.atan(foe.height * 0.45 / range)) + scatter;
+        return Math.abs(Rules.wrapDegrees(this.yaw - me.yaw)) < wide && Math.abs(this.pitch - me.pitch) < high;
     }
 }

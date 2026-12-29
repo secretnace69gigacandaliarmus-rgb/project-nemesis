@@ -3,6 +3,11 @@ package com.projectnemesis.brain.fight;
 /** Translates a situation into the numbers that go into the network. Most of them end up between -1 and 1. */
 public final class Senses {
     public static final int SIZE;
+    /** Version 1.0 had 234 senses, the last six were empty. There were 13 moves and 7 things to do with the hands. */
+    public static final int OLD_SIZE = 234;
+    private static final int OLD_MOVES = 205;
+    private static final int OLD_JUMP = OLD_MOVES + 13;
+    private static final int OLD_REST = OLD_JUMP + 1 + 7;
 
     static {
         float[] probe = new float[1024];
@@ -10,6 +15,19 @@ public final class Senses {
     }
 
     private Senses() {
+    }
+
+    /** Where version 1.0 kept a sense, -1 if it did not have it. So what was recorded back then stays useful. */
+    public static int before(int sense) {
+        int jump = OLD_MOVES + Move.COUNT;
+        int rest = jump + 1 + Hand.COUNT;
+        if (sense < OLD_JUMP) {
+            return sense;
+        }
+        if (sense >= jump && sense <= jump + 7) {
+            return sense - jump + OLD_JUMP;
+        }
+        return sense == rest || sense == rest + 1 ? sense - rest + OLD_REST : -1;
     }
 
     /** @return how many numbers were written */
@@ -32,6 +50,9 @@ public final class Senses {
         pen.choice(s.lastHand, Hand.COUNT);
         pen.put(s.turnSpeed / 30.0F - 1.0F);
         pen.put(s.jitter / 4.0F);
+        guns(s, pen);
+        hiding(s, pen);
+        company(s, pen);
         // Room for senses that are added later, so an older brain still fits
         pen.skip(6);
         return pen.at - at;
@@ -203,6 +224,100 @@ public final class Senses {
         pen.put(Math.min(a.friends, 4) / 3.0F);
     }
 
+    /** His gun and that of the opponent: ready or not, and who would win if both kept shooting. */
+    private static void guns(Situation s, Pen pen) {
+        FighterState me = s.me;
+        Gun gun = s.kit.gun;
+        boolean mine = s.kit.canFire(me.loaded);
+        pen.flag(mine);
+        if (mine) {
+            pen.flag(me.held == FighterState.GUN);
+            pen.put(me.loaded / (float) Math.max(1, gun.magazine));
+            pen.put(Math.log1p(me.loaded) / 4.0);
+            pen.put(Math.min(1.0F, s.kit.bullets / (2.0F * Math.max(1, gun.magazine))));
+            pen.flag(me.using == FighterState.RELOADING);
+            pen.put(me.using == FighterState.RELOADING ? Math.max(0.0F, gun.reload - me.useTicks) / 40.0F : 0.0F);
+            pen.put(gun.reload / 60.0F);
+            pen.flag(me.using == FighterState.AIMING);
+            pen.put(me.sights);
+            pen.put(Math.max(0.0F, me.gunWait) / 10.0F);
+            pen.put(Math.min(20, s.sighted) / 10.0F);
+            float hip = gun.chance(gun.hip, Aim.shake(me, s.jitter) * 0.6F, s.distance, s.foe.width, s.foe.height);
+            float aimed = gun.chance(gun.aimed, s.jitter * 0.27F, s.distance, s.foe.width, s.foe.height);
+            float health = s.foe.health + s.foe.absorption;
+            pen.put(hip);
+            pen.put(aimed);
+            pen.put(Math.log1p(gun.ticksToKill(hip, s.distance, s.foeKit, health)) / 5.0);
+            pen.put(Math.log1p(gun.ticksToKill(aimed, s.distance, s.foeKit, health)) / 5.0);
+            pen.put(gun.falloff(s.distance));
+            pen.put(Math.log(Math.max(1.0F, gun.interval)) / 3.0);
+            pen.put(gun.aimed / 4.0F);
+            pen.put(gun.kick / 3.0F);
+            pen.put(gun.blastRadius / 4.0F);
+            pen.put(s.distance / Math.max(1.0F, gun.speed) / 2.0);
+        } else {
+            pen.skip(21);
+        }
+
+        FighterState foe = s.foe;
+        Gun his = s.foeKit.gun;
+        pen.flag(his.exists());
+        if (his.exists()) {
+            pen.flag(foe.held == FighterState.GUN);
+            pen.put(s.foeLoaded / (float) Math.max(1, his.magazine));
+            pen.flag(foe.using == FighterState.RELOADING);
+            pen.put(foe.using == FighterState.RELOADING ? Math.max(0.0F, his.reload - foe.useTicks) / 40.0F : 0.0F);
+            pen.flag(foe.using == FighterState.AIMING);
+            pen.put(Math.min(40, s.sinceFoeShot) / 20.0F);
+            pen.put(s.foeAim / 15.0F);
+            float hip = his.chance(his.hip, 1.5F, s.distance, me.width, me.height);
+            float aimed = his.chance(his.aimed, 1.0F, s.distance, me.width, me.height);
+            float health = me.health + me.absorption;
+            pen.put(Math.log1p(his.ticksToKill(hip, s.distance, s.kit, health)) / 5.0);
+            pen.put(Math.log1p(his.ticksToKill(aimed, s.distance, s.kit, health)) / 5.0);
+            pen.put(Math.log(Math.max(1.0F, his.interval)) / 3.0);
+            pen.put(his.blastRadius / 4.0F);
+        } else {
+            pen.skip(11);
+        }
+    }
+
+    private static void hiding(Situation s, Pen pen) {
+        Surroundings a = s.around;
+        pen.flag(a.hides);
+        pen.put(a.cover / Surroundings.VIEW);
+        pen.towards(a.coverOctant);
+        pen.put(a.peek / Surroundings.VIEW);
+        pen.towards(a.peekOctant);
+    }
+
+    /** Friends and further enemies. */
+    private static void company(Situation s, Pen pen) {
+        Surroundings a = s.around;
+        double dx = s.foe.x - s.me.x;
+        double dz = s.foe.z - s.me.z;
+        double length = Math.max(1.0E-3, Math.sqrt(dx * dx + dz * dz));
+        double fx = dx / length;
+        double fz = dz / length;
+        pen.flag(a.foeOnMe);
+        pen.put(Math.min(4, a.huntedBy) / 2.0F);
+        if (a.friends > 0) {
+            pen.place(a.friendX - s.me.x, a.friendZ - s.me.z, fx, fz);
+            pen.put(a.friendHealth);
+            pen.put(Math.min(4, a.friendsOnFoe) / 2.0F);
+            pen.flag(a.friendInLine);
+        } else {
+            pen.skip(6);
+        }
+        if (a.others > 1) {
+            pen.flag(true);
+            pen.place(a.secondX - s.me.x, a.secondZ - s.me.z, fx, fz);
+        } else {
+            pen.skip(4);
+        }
+        pen.put(Math.log((a.ourHealth + 0.5) / (a.theirHealth + 0.5)));
+    }
+
     private static final class Pen {
         private final float[] out;
         private int at;
@@ -234,6 +349,20 @@ public final class Senses {
         private void known(float raw, float value) {
             this.flag(raw >= 0.0F);
             this.put(raw >= 0.0F ? value : 0.0F);
+        }
+
+        /** A direction in steps of 45 degrees, nothing if it is below zero. */
+        private void towards(int octant) {
+            this.put(octant < 0 ? 0.0 : Math.cos(octant * Math.PI / 4.0));
+            this.put(octant < 0 ? 0.0 : Math.sin(octant * Math.PI / 4.0));
+        }
+
+        /** Where somebody is, seen along the line to the opponent. */
+        private void place(double x, double z, double fx, double fz) {
+            double range = Math.max(1.0E-3, Math.sqrt(x * x + z * z));
+            this.put(range / 8.0);
+            this.put((x * fx + z * fz) / range);
+            this.put((x * fz - z * fx) / range);
         }
 
         private void skip(int values) {

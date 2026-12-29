@@ -69,19 +69,23 @@ public final class BrainFiles {
     /** Deletes the whole folder. Afterwards nothing is written anymore. */
     public void erase() {
         this.erased = true;
-        this.inBackground(this::deleteFolder);
+        this.inBackground(this::deleteEverything);
     }
 
-    private synchronized void deleteFolder() {
-        if (!Files.isDirectory(this.folder)) {
+    private synchronized void deleteEverything() {
+        deleteFolder(this.folder);
+    }
+
+    private static void deleteFolder(Path folder) {
+        if (!Files.isDirectory(folder)) {
             return;
         }
-        try (Stream<Path> files = Files.walk(this.folder)) {
+        try (Stream<Path> files = Files.walk(folder)) {
             for (Path file : files.sorted(Comparator.reverseOrder()).toList()) {
                 Files.deleteIfExists(file);
             }
         } catch (IOException e) {
-            ProjectNemesis.LOGGER.warn("Could not delete {}: {}", this.folder, e.toString());
+            ProjectNemesis.LOGGER.warn("Could not delete {}: {}", folder, e.toString());
         }
     }
 
@@ -155,6 +159,11 @@ public final class BrainFiles {
         } catch (IOException e) {
             ProjectNemesis.LOGGER.warn("Could not delete {}: {}", name, e.toString());
         }
+    }
+
+    /** Deletes a folder inside of his own one, with everything in it. */
+    public synchronized void deleteAll(String folder) {
+        deleteFolder(this.folder.resolve(folder));
     }
 
     public void writeTag(String name, CompoundTag tag) {

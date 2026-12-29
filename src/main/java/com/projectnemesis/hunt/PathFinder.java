@@ -322,8 +322,9 @@ final class PathFinder {
                 }
             }
         }
-        // Up one block
-        if ((feet & Terrain.FLOOR) != 0 && (feet & Terrain.HARMFUL) == 0) {
+        // Up one block. Whoever hangs above the end of a ladder or a vine cannot jump.
+        boolean jumps = firm || wet || (t.at(x, y, z) & (Terrain.CLIMB | Terrain.LOW)) != 0;
+        if (jumps && (feet & Terrain.FLOOR) != 0 && (feet & Terrain.HARMFUL) == 0) {
             double head = dives ? t.clearDiving(tx, y + 1, tz) + t.clearDiving(tx, y + 2, tz) + t.clearDiving(x, y + 2, z)
                     : t.clear(tx, y + 1, tz) + t.clear(tx, y + 2, tz) + t.clear(x, y + 2, z);
             if ((t.at(tx, y + 1, tz) & Terrain.RAISED) != 0) {

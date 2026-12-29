@@ -1,15 +1,21 @@
 package com.projectnemesis.body;
 
 import com.mojang.authlib.GameProfile;
+import com.projectnemesis.ProjectNemesis;
 import com.projectnemesis.brain.NemesisBrain;
 import com.projectnemesis.customization.GearMenu;
 import com.projectnemesis.rival.Rival;
 import com.projectnemesis.rival.Rivals;
+import com.projectnemesis.squad.Group;
+import com.projectnemesis.squad.Squads;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.Stats;
+import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -19,6 +25,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.util.ITeleporter;
+import net.minecraftforge.fml.loading.FMLEnvironment;
 
 import javax.annotation.Nullable;
 
@@ -45,6 +52,8 @@ public class NemesisPlayer extends ServerPlayer {
     @Nullable
     private Player editor;
     private int waitUntil;
+    /** Goes up with every mistake in his head and down with time. */
+    private int confused;
 
     private NemesisPlayer(MinecraftServer server, ServerLevel level, GameProfile profile, Rival rival) {
         super(server, level, profile);
@@ -63,6 +72,10 @@ public class NemesisPlayer extends ServerPlayer {
         connection.belongsTo(player);
         // He collects experience, not advancements. Otherwise the chat would be full of them.
         player.getAdvancements().stopListening();
+        if (server.getProfileCache() != null) {
+            // Otherwise the chat would tell everybody under which name he was here the last time
+            server.getProfileCache().add(player.getGameProfile());
+        }
         server.getPlayerList().placeNewPlayer(connection, player);
         player.setGameMode(GameType.SURVIVAL);
         if (player.isDeadOrDying()) {
@@ -112,8 +125,17 @@ public class NemesisPlayer extends ServerPlayer {
             this.setDeltaMovement(this.toldSpeed);
             this.toldSpeed = null;
         }
+        boolean awake = Rivals.get(this.server).squads().awake(this.rival);
+        if (this.isInvulnerable() == awake) {
+            // Whoever is switched off cannot defend himself, so nothing happens to him either. Mobs ignore him.
+            this.setInvulnerable(!awake);
+        }
         if (!this.isAlive()) {
             this.legs.stand();
+        } else if (!awake) {
+            this.legs.stand();
+            this.legs.turn(this.getYRot(), 35.0F, 3.0F);
+            this.brain.sleep();
         } else if (this.editor != null && (this.tickCount < this.waitUntil || this.editor.containerMenu instanceof GearMenu)) {
             this.legs.stand();
             this.hands.stopUsing();
@@ -121,7 +143,7 @@ public class NemesisPlayer extends ServerPlayer {
             this.brain.pause();
         } else {
             this.editor = null;
-            this.brain.tick();
+            this.think();
         }
         super.tick();
         // For real players the connection calls this. It moves the body, eats, heals and so on.
@@ -131,6 +153,28 @@ public class NemesisPlayer extends ServerPlayer {
             // He never sleeps. Without this, phantoms would come every night because of him.
             this.resetStat(Stats.CUSTOM.get(Stats.TIME_SINCE_REST));
         }
+    }
+
+    /** A mistake in his head, for example because of something strange in another mod, must never stop the whole world. */
+    private void think() {
+        try {
+            this.brain.tick();
+        } catch (RuntimeException e) {
+            if (!FMLEnvironment.production) {
+                // Whoever works on this mod wants to know about it
+                throw e;
+            }
+            ProjectNemesis.LOGGER.error("{} got confused at {} in {}", this.getGameProfile().getName(), this.blockPosition().toShortString(), this.level().dimension().location(), e);
+            this.brain.recover();
+            this.confused += 200;
+            if (this.confused > 1000) {
+                this.confused = 0;
+                Rivals.get(this.server).squads().wake(Group.of(this.rival), false);
+                this.server.getPlayerList().broadcastSystemMessage(Component.translatable("message.projectnemesis.confused", Rivals.displayName(this.rival))
+                        .withStyle(ChatFormatting.RED), false);
+            }
+        }
+        this.confused = Math.max(0, this.confused - 1);
     }
 
     /** Stands still for a moment, because somebody is changing his gear or his skin. */
@@ -173,6 +217,12 @@ public class NemesisPlayer extends ServerPlayer {
         this.hurtMarked |= marked;
         this.brain.wasHurt(source, amount, hurt, this.healthBefore - this.getHealth() - this.getAbsorptionAmount());
         return hurt;
+    }
+
+    /** Whoever is switched off is safe, even from somebody in creative mode who only wants to look at him. */
+    @Override
+    public boolean isInvulnerableTo(DamageSource source) {
+        return super.isInvulnerableTo(source) || this.isInvulnerable() && !source.is(DamageTypeTags.BYPASSES_INVULNERABILITY);
     }
 
     /** What the last blow could take from him at most. */
@@ -230,21 +280,22 @@ public class NemesisPlayer extends ServerPlayer {
 
     // ------------------------------------------------------------------ Friends and enemies
 
-    /** Whether hitting this would have any effect. */
+    /** Whether hitting this one would have any effect, and does not hit a friend. */
     public boolean canFight(LivingEntity other) {
-        return other.isAlive() && other != this && !(other instanceof NemesisPlayer) && !other.isSpectator() && !other.isInvulnerable()
-                && !(other instanceof Player player && player.getAbilities().invulnerable);
+        return other.isAlive() && other != this && !other.isSpectator() && !other.isInvulnerable()
+                && !(other instanceof Player player && player.getAbilities().invulnerable) && !this.isAlliedTo(other);
     }
 
-    /** Several Nemesis are on the same side, unless a scoreboard team says otherwise. */
+    /** His own team, the one he guards, or a scoreboard team. */
     @Override
     public boolean isAlliedTo(Entity other) {
-        return super.isAlliedTo(other) || other instanceof NemesisPlayer && this.getTeam() == null && other.getTeam() == null;
+        Squads squads = Rivals.get(this.server).squads();
+        return squads.friends(this, other) || !squads.everybodyForHimself() && super.isAlliedTo(other);
     }
 
-    /** Players can always hurt him, even where fighting between players is switched off. */
+    /** Players can always hurt him, even where fighting between players is switched off. Only his friends cannot. */
     @Override
     public boolean canHarmPlayer(Player other) {
-        return !(other instanceof NemesisPlayer);
+        return !this.isAlliedTo(other);
     }
 }

@@ -102,5 +102,11 @@ public final class Traits {
         this.shotInterval = kit.shotDamage > 0.0F ? kit.drawTicks : 0.0F;
         this.shotRange = kit.shotDamage > 0.0F ? 40.0F : 0.0F;
         this.shotDrop = 0.05F;
+        if (kit.gun.exists()) {
+            this.shotDamage = kit.gun.damage + kit.gun.blast;
+            this.shotSpeed = kit.gun.speed;
+            this.shotInterval = kit.gun.interval;
+            this.shotRange = 60.0F;
+        }
     }
 }

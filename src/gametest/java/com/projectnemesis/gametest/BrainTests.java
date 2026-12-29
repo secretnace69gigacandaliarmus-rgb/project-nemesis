@@ -125,6 +125,10 @@ public final class BrainTests {
             }
             if (mob[0] == null) {
                 mob[0] = arena.spawn(type, 18, 12);
+                if (mob[0] instanceof net.minecraft.world.entity.monster.Zombie zombie) {
+                    // Some of them are children, and those are much faster
+                    zombie.setBaby(false);
+                }
             } else if (mob[0].isRemoved()) {
                 mob[0] = null;
                 nemesis.setHealth(20.0F);

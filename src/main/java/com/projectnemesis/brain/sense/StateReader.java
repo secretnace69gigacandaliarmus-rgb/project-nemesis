@@ -3,6 +3,7 @@ package com.projectnemesis.brain.sense;
 import com.projectnemesis.body.Backpack;
 import com.projectnemesis.brain.fight.FighterState;
 import com.projectnemesis.brain.fight.Kit;
+import com.projectnemesis.compat.Firearms;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Creeper;
@@ -79,10 +80,21 @@ public final class StateReader {
 
     private void hands(LivingEntity entity, FighterState s, boolean own) {
         ItemStack main = entity.getMainHandItem();
+        Firearms firearms = Firearms.get();
         s.held = heldKind(main, entity);
+        int before = s.using;
+        int usedFor = s.useTicks;
         s.using = FighterState.NOTHING;
         s.useTicks = 0;
-        if (entity.isUsingItem()) {
+        s.fired = false;
+        if (s.held == FighterState.GUN) {
+            s.using = firearms.reloading(entity) ? FighterState.RELOADING : firearms.aiming(entity) ? FighterState.AIMING : FighterState.NOTHING;
+            s.useTicks = s.using != FighterState.NOTHING && s.using == before ? usedFor + 1 : 0;
+            s.sights = firearms.sights(entity);
+            s.gunWait = own ? firearms.wait(entity) : 0.0F;
+            s.fired = firearms.justFired(entity);
+            s.loaded = own ? firearms.loaded(main) : 0;
+        } else if (entity.isUsingItem()) {
             ItemStack used = entity.getUseItem();
             s.useTicks = entity.getTicksUsingItem();
             if (used.canPerformAction(ToolActions.SHIELD_BLOCK)) {
@@ -119,6 +131,9 @@ public final class StateReader {
         if (stack.isEmpty()) {
             return FighterState.SWORD;
         }
+        if (Firearms.get().isGun(stack)) {
+            return FighterState.GUN;
+        }
         if (stack.getItem() instanceof ProjectileWeaponItem || stack.getItem() instanceof TridentItem && !(entity instanceof Player)) {
             return FighterState.BOW;
         }
@@ -144,6 +159,10 @@ public final class StateReader {
             case FighterState.BOW -> {
                 Backpack.describeBow(main, k);
                 k.arrows = 32;
+            }
+            case FighterState.GUN -> {
+                Firearms.get().describe(main, entity, k.gun);
+                k.bullets = k.gun.magazine * 3;
             }
             case FighterState.OTHER -> {
                 int heals = Math.max(1, main.getCount());

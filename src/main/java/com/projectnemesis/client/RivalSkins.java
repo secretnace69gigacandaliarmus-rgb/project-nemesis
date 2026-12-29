@@ -12,7 +12,9 @@ import javax.annotation.Nullable;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -31,6 +33,7 @@ public final class RivalSkins {
     private static final Field ASKED = field(boolean.class);
 
     private static final Map<UUID, Appearance> KNOWN = new HashMap<>();
+    private static final Set<UUID> SWITCHED_OFF = new HashSet<>();
 
     /** A finished skin: the picture and the kind of arms. */
     public record Look(ResourceLocation texture, boolean slim) {
@@ -55,8 +58,13 @@ public final class RivalSkins {
     }
 
     /** The server tells how somebody looks. */
-    public static void learn(UUID id, Appearance appearance) {
+    public static void learn(UUID id, Appearance appearance, boolean off) {
         KNOWN.put(id, appearance);
+        if (off) {
+            SWITCHED_OFF.add(id);
+        } else {
+            SWITCHED_OFF.remove(id);
+        }
         Minecraft minecraft = Minecraft.getInstance();
         Player body = minecraft.level == null ? null : minecraft.level.getPlayerByUUID(id);
         if (body != null) {
@@ -69,8 +77,13 @@ public final class RivalSkins {
         return KNOWN.get(id);
     }
 
+    public static boolean isOff(UUID id) {
+        return SWITCHED_OFF.contains(id);
+    }
+
     public static void forgetAll() {
         KNOWN.clear();
+        SWITCHED_OFF.clear();
     }
 
     public static Look look(Appearance appearance) {

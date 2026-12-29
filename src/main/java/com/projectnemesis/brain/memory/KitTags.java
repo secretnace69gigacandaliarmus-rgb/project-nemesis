@@ -1,11 +1,15 @@
 package com.projectnemesis.brain.memory;
 
+import com.projectnemesis.brain.fight.Gun;
 import net.minecraft.nbt.CompoundTag;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 
-/** Saves the plain number classes of the brain. Every field becomes one entry, so new fields need no extra code. */
+/**
+ * Saves the plain number classes of the brain. Every field becomes one entry, so new fields need no extra code. A gun inside
+ * of a kit is saved the same way.
+ */
 final class KitTags {
     private KitTags() {
     }
@@ -24,6 +28,8 @@ final class KitTags {
                     tag.putInt(field.getName(), field.getInt(numbers));
                 } else if (type == boolean.class) {
                     tag.putBoolean(field.getName(), field.getBoolean(numbers));
+                } else if (type == Gun.class && ((Gun) field.get(numbers)).exists()) {
+                    tag.put(field.getName(), save(field.get(numbers)));
                 }
             } catch (IllegalAccessException e) {
                 throw new IllegalStateException(e);
@@ -49,6 +55,8 @@ final class KitTags {
                     field.setInt(numbers, tag.getInt(field.getName()));
                 } else if (type == boolean.class) {
                     field.setBoolean(numbers, tag.getBoolean(field.getName()));
+                } else if (type == Gun.class) {
+                    load(tag.getCompound(field.getName()), field.get(numbers));
                 }
             } catch (IllegalAccessException e) {
                 throw new IllegalStateException(e);

@@ -55,6 +55,12 @@ final class Patience {
         }
     }
 
+    /** He has a new goal. */
+    void forget() {
+        this.goal = null;
+        this.relax();
+    }
+
     private void relax() {
         this.level = 0;
         this.deadEnd = null;

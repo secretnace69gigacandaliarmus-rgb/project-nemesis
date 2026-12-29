@@ -13,7 +13,7 @@ public final class Steering {
 
     /** @param foeYaw the direction to the opponent, {@code yaw} the direction he looks in */
     public void steer(int move, float foeYaw, float foePitch, float yaw, Surroundings around, boolean canSprint) {
-        if (move == Move.STAND) {
+        if (move == Move.STAND || move == Move.COVER && around.coverOctant < 0) {
             this.forward = 0;
             this.left = 0;
             this.sprint = false;
@@ -21,9 +21,9 @@ public final class Steering {
             this.lookPitch = foePitch;
             return;
         }
-        int octant = move == Move.FLEE ? escape(around) : Move.octant(move);
+        int octant = move == Move.FLEE ? escape(around) : move == Move.COVER ? around.coverOctant : Move.octant(move);
         float direction = foeYaw - 45.0F * octant;
-        if (move == Move.FLEE) {
+        if (move == Move.FLEE || move == Move.COVER && canSprint && around.cover > 2.0F) {
             this.lookYaw = direction;
             this.lookPitch = 5.0F;
         } else {

@@ -82,6 +82,11 @@ public final class Human {
             }
         }
 
+        if (s.kit.canFire(me.loaded)) {
+            this.gunfight(s, out, gap);
+            return;
+        }
+
         // Shooting
         if (s.kit.canShoot() && s.around.sight && (gap > style.shootDistance && this.shoots || me.using == FighterState.DRAWING && gap > 3.0)) {
             boolean full = me.using == FighterState.DRAWING && me.useTicks >= s.kit.drawTicks;
@@ -132,6 +137,42 @@ public final class Human {
         }
         int move = gap < style.waitDistance - 0.4 ? this.sideways(3) : gap > style.waitDistance + 0.6 ? this.sideways(1) : this.sideways(2);
         out.set(this.allowed(s, move), 0, Hand.NOTHING);
+    }
+
+    private void gunfight(Situation s, Choice out, double gap) {
+        Style style = this.style;
+        FighterState me = s.me;
+        Gun gun = s.kit.gun;
+        boolean reloading = me.using == FighterState.RELOADING;
+        boolean sight = s.around.sight;
+        boolean needs = s.canDo(Hand.RELOAD) && (me.loaded == 0 || !sight && me.loaded < gun.magazine * style.reloadEarly);
+        if (reloading || needs) {
+            boolean hides = s.canMove(Move.COVER) && this.thinkAgain % 10 < style.coverWill * 10.0F;
+            out.set(this.allowed(s, hides ? Move.COVER : gap < 6.0 ? this.sideways(3) : this.sideways(2)), 0, Hand.RELOAD);
+            return;
+        }
+        if (gap < 2.6 && s.kit.swordDamage > 5.0F && me.recharge > 0.9F && this.random.nextFloat() < style.push * 0.3F) {
+            out.set(this.allowed(s, Move.SPRINT), 0, Hand.STRIKE);
+            return;
+        }
+        boolean wounded = me.health < me.maxHealth * 0.35F && s.canMove(Move.COVER) && this.thinkAgain % 10 < style.coverWill * 8.0F;
+        if (wounded && sight) {
+            out.set(this.allowed(s, Move.COVER), 0, s.canDo(Hand.HIP) ? Hand.HIP : Hand.NOTHING);
+            return;
+        }
+        double wish = Math.min(style.gunDistance, gun.range);
+        boolean push = this.random.nextFloat() < style.push && (s.foe.using == FighterState.RELOADING || s.foe.health < 6.0F);
+        if (!sight) {
+            // Goes looking for him with the gun in the hands
+            boolean runs = gap > 10.0 && this.random.nextFloat() < style.sprint;
+            out.set(this.allowed(s, runs ? Move.SPRINT : this.sideways(1)), 0, runs ? Hand.NOTHING : Hand.DRAW);
+            return;
+        }
+        int move = gap > wish + 4.0 || push ? this.sideways(1) : gap < wish * 0.4 && !push ? this.sideways(3)
+                : this.random.nextFloat() < style.gunStrafe ? this.sideways(2) : Move.STAND;
+        boolean hip = gap < style.hipDistance;
+        boolean jump = this.wantsJump && gap < 12.0 && s.canJump() && this.random.nextInt(8) == 0;
+        out.set(this.allowed(s, move), jump ? 1 : 0, hip ? Hand.HIP : Hand.SHOOT);
     }
 
     /** Forward (1), beside (2) or back (3), combined with the side he is moving to at the moment. */

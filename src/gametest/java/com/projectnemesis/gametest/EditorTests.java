@@ -101,7 +101,7 @@ public final class EditorTests {
         NemesisPlayer nemesis = arena.nemesis(12, 12);
         nemesis.nemesisBrain().learning().knowledge().player(java.util.UUID.randomUUID(), "Alex").fights = 2;
         CompoundTag report = BrainReport.write(nemesis.rival(), arena.server());
-        arena.check(report.getInt("Instinct") > 2_000_000 && report.getInt("Level") == 1, "Wrong numbers: " + report);
+        arena.check(report.getInt("Instinct") > 6_000_000 && report.getInt("Level") == 1, "Wrong numbers: " + report);
         arena.check(report.getList("Players", 10).size() == 1, "The profile is missing");
         helper.succeed();
     }

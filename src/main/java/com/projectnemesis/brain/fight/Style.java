@@ -40,6 +40,20 @@ public final class Style {
     /** Does not fight at all, for example because he has not noticed anything. */
     public boolean unaware;
 
+    // With a gun
+    /** Distance he likes to shoot from. */
+    public float gunDistance = 15.0F;
+    /** Closer than this he shoots from the hip. */
+    public float hipDistance = 7.0F;
+    /** Chance to look for cover when he has to reload or is badly wounded. */
+    public float coverWill = 0.4F;
+    /** Reloads in a quiet moment as soon as less than this share of the magazine is left. */
+    public float reloadEarly = 0.4F;
+    /** Moves from side to side while he shoots instead of standing still. */
+    public float gunStrafe = 0.6F;
+    /** Runs at the opponent when that one reloads or is nearly dead. */
+    public float push = 0.4F;
+
     public static Style random(Random random) {
         Style s = new Style();
         double skill = random.nextDouble();
@@ -64,6 +78,12 @@ public final class Style {
         s.distraction = random.nextInt(4) == 0 ? random.nextFloat() * 0.02F : 0.0F;
         s.hitAndRun = random.nextInt(4) == 0 ? random.nextFloat() : 0.0F;
         s.unaware = random.nextInt(16) == 0;
+        s.gunDistance = 4.0F + random.nextFloat() * random.nextFloat() * 36.0F;
+        s.hipDistance = 2.0F + random.nextFloat() * 10.0F;
+        s.coverWill = random.nextFloat();
+        s.reloadEarly = random.nextFloat() * 0.8F;
+        s.gunStrafe = random.nextFloat();
+        s.push = random.nextFloat();
         return s;
     }
 }

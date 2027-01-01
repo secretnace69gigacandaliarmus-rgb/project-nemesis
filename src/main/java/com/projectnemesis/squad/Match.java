@@ -482,6 +482,11 @@ public final class Match {
         }
     }
 
+    /** The points of all teams in one line, for the log. */
+    public String pointsText() {
+        return this.points.values().toString();
+    }
+
     private List<LivingEntity> survivors() {
         List<LivingEntity> alive = new ArrayList<>();
         for (Fighter fighter : this.fighters.values()) {

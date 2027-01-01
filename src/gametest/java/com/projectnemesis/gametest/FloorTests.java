@@ -204,8 +204,8 @@ public final class FloorTests {
         int[] stuck = {0};
         helper.onEachTick(() -> {
             clock[0]++;
-            NemesisConfig.DEBUG.set(!what.startsWith("hunts on") && clock[0] > 300);
-            if (clock[0] > 300 && clock[0] < 420 && clock[0] % 4 == 0 && NemesisConfig.DEBUG.get()) {
+            NemesisConfig.DEBUG.set(clock[0] > 120 && clock[0] < 300);
+            if (clock[0] > 120 && clock[0] < 240 && clock[0] % 4 == 0) {
                 ProjectNemesis.LOGGER.info("[Look] {} {}: {} holds {} on ground {} {}", what, name, where(arena, body), body.getMainHandItem(), body.onGround(), body.nemesisBrain().hunter().navigator().isWorking());
             }
             stuck[0] = Math.max(stuck[0], body.nemesisBrain().hunter().stuck());
@@ -295,6 +295,10 @@ public final class FloorTests {
         int[] clock = {0};
         helper.onEachTick(() -> {
             boolean there = body.distanceTo(other) < 5.0F && Math.abs(body.getY() - other.getY()) < 1.0;
+            NemesisConfig.DEBUG.set(clock[0] > 60 && clock[0] < 260);
+            if (clock[0] > 60 && clock[0] < 260 && clock[0] % 5 == 0) {
+                ProjectNemesis.LOGGER.info("[Look] follows {}: {} asked {} stuck {}", way, where(arena, body), body.nemesisBrain().hunter().navigator().isAsked(), body.nemesisBrain().hunter().stuck());
+            }
             if (++clock[0] >= 800 || there) {
                 NemesisConfig.GUARDS_CATCH_UP.set(true);
                 note("follows in a house with", way, there ? "after " + clock[0] : "NO, " + where(arena, body) + ", stuck for " + body.nemesisBrain().hunter().stuck());

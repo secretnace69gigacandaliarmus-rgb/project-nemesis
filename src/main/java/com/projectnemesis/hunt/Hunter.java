@@ -275,6 +275,10 @@ public final class Hunter {
             BlockPos center = home == null ? here : home;
             boolean lost = !here.closerThan(center, STROLL * 2.0);
             BlockPos spot = lost ? center : Spots.near(this.player.serverLevel(), center, 2.0 + this.player.getRandom().nextInt(STROLL), this.player.getRandom());
+            if (spot != null && spot.closerThan(here, 1.8)) {
+                // There is hardly any room here, perhaps he is locked in. So he wants to get out, and finds out whether there is a way.
+                spot = surface(this.player.level(), center.offset(this.player.getRandom().nextInt(STROLL * 2 + 1) - STROLL, 0, this.player.getRandom().nextInt(STROLL * 2 + 1) - STROLL));
+            }
             this.strollTo = spot;
             this.strollAgain = spot != null ? 0 : 60;
             this.navigator.startOver();

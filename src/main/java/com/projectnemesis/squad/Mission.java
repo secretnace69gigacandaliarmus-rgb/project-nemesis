@@ -3,6 +3,7 @@ package com.projectnemesis.squad;
 import com.projectnemesis.body.NemesisPlayer;
 import com.projectnemesis.config.NemesisConfig;
 import com.projectnemesis.hunt.Hunter;
+import com.projectnemesis.hunt.Navigator;
 import com.projectnemesis.hunt.Shelter;
 import com.projectnemesis.hunt.Spots;
 import com.projectnemesis.hunt.Survivor;
@@ -82,6 +83,8 @@ public final class Mission {
     /** Where the one he guards was a moment ago, and since when he has not moved, in ticks. */
     private Vec3 wardAt = Vec3.ZERO;
     private int wardRests;
+    /** So long he waits before he looks for a way to him again. */
+    private int outside;
     /** Around here he spends his time while there is nothing to do. */
     @Nullable
     private GlobalPos home;
@@ -314,6 +317,20 @@ public final class Mission {
         this.wardRests = this.wardAt.distanceToSqr(this.ward.position()) < 0.04 ? this.wardRests + UPDATE_TICKS : 0;
         this.wardAt = this.ward.position();
         double distance = this.body.level() == level ? this.body.distanceTo(this.ward) : 1.0E6;
+        Navigator navigator = this.body.nemesisBrain().hunter().navigator();
+        if (this.outside <= 0 && distance < 13.0 && navigator.failures() > 2) {
+            // There is no way in, so he waits here and tries again later
+            this.outside = 20 * 6;
+        }
+        if (this.outside > 0) {
+            this.outside -= UPDATE_TICKS;
+            if (this.outside <= 0 || distance > 15.0) {
+                this.outside = 0;
+                navigator.startOver();
+            }
+            this.post = new Post(level, Hunter.cell(this.body), 2.0, false, Hunter.Activity.GUARDING, this.ward.getEyePosition());
+            return;
+        }
         if (this.wardRests >= 30) {
             // Everybody has his own place around him and keeps an eye on his side
             List<NemesisPlayer> guards = this.colleagues();

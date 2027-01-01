@@ -425,8 +425,9 @@ public final class Squads {
 
     // ------------------------------------------------------------------ Friends
 
-    public boolean everybodyForHimself() {
-        return this.match != null && this.match.everybodyForHimself();
+    /** A game is running in which the teams do not count. */
+    public boolean ignoresTeams() {
+        return this.match != null && this.match.ignoresTeams();
     }
 
     /** Whether somebody is on the same side as this Nemesis. Everybody else is not automatically an enemy. */
@@ -451,8 +452,9 @@ public final class Squads {
         if (a == b) {
             return true;
         }
-        if (this.everybodyForHimself()) {
-            return false;
+        Boolean together = this.match == null ? null : this.match.together(a.id(), b.id());
+        if (together != null) {
+            return together;
         }
         Order ofA = this.orderOf(a);
         Order ofB = this.orderOf(b);
@@ -499,8 +501,9 @@ public final class Squads {
     }
 
     public boolean friends(Rival rival, UUID player) {
-        if (this.everybodyForHimself()) {
-            return false;
+        Boolean together = this.match == null ? null : this.match.together(rival.id(), player);
+        if (together != null) {
+            return together;
         }
         Order order = this.orderOf(rival);
         if (order.isAbout(player)) {
@@ -582,7 +585,7 @@ public final class Squads {
                 team.setColor(squad.color());
                 team.setPlayerPrefix(Component.literal("\u25CF ").withStyle(squad.color()));
             }
-            boolean friendlyFire = this.everybodyForHimself();
+            boolean friendlyFire = this.ignoresTeams();
             if (team.isAllowFriendlyFire() != friendlyFire) {
                 team.setAllowFriendlyFire(friendlyFire);
             }

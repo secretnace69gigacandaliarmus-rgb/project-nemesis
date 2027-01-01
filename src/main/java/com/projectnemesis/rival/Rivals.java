@@ -268,12 +268,27 @@ public final class Rivals extends SavedData {
     /** Changes his body: how large, fast and strong he is. Everybody sees it at once. */
     public void shape(Rival rival, Physique physique) {
         rival.setPhysique(physique);
+        rival.disguise(null);
+        this.showBody(rival);
+        this.setDirty();
+    }
+
+    /**
+     * Gives him another body for a while.
+     *
+     * @param physique null and he has his own one again
+     */
+    public void transform(Rival rival, @Nullable Physique physique) {
+        rival.disguise(physique);
+        this.showBody(rival);
+    }
+
+    private void showBody(Rival rival) {
         NemesisPlayer body = this.body(rival);
         if (body != null) {
-            physique.apply(body);
+            rival.physique().apply(body);
         }
         ModNetwork.tellEveryone(this.server, rival);
-        this.setDirty();
     }
 
     /** Shows everybody who is switched off. */

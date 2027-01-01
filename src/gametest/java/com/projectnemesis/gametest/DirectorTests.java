@@ -120,8 +120,7 @@ public final class DirectorTests {
         arena.check(!directors.directs(survivor) && !survivor.isSpectator(), "Somebody in survival mode can do it without any rights");
 
         NemesisConfig.TOOL_FOR_EVERYONE.set(true);
-        arena.command("gamemode survival " + survivor.getScoreboardName());
-        directors.enter(survivor);
+        press(survivor, DirectorPacket.Action.TOGGLE, tag -> { });
         arena.check(survivor.isSpectator(), "He does not fly");
         survivor.teleportTo(arena.level, arena.at(18, 18).x, arena.at(0, 0).y + 9.0, arena.at(18, 18).z, 50.0F, 20.0F);
         press(survivor, DirectorPacket.Action.LEAVE, tag -> { });

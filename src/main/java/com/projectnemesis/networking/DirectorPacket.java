@@ -155,7 +155,7 @@ public record DirectorPacket(Action action, CompoundTag data) {
             case PHYSIQUE -> rivals.shape(rival, Physique.load(this.data.getCompound("Physique")));
             case VITALS -> {
                 if (body != null && body.isAlive()) {
-                    if (this.data.contains("Health")) {
+                    if (this.data.contains("Health") && Float.isFinite(this.data.getFloat("Health"))) {
                         body.setHealth(Mth.clamp(this.data.getFloat("Health"), 0.5F, body.getMaxHealth()));
                     }
                     if (this.data.contains("Food")) {

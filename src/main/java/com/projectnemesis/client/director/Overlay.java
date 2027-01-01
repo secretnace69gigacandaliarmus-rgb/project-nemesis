@@ -33,6 +33,8 @@ final class Overlay {
     private static final int GOLD = 0xFFD700;
     private static final int ENEMY = 0xFF4040;
     private static final double FAR_AWAY = 70.0;
+    /** What he does is written smaller than his name. */
+    private static final float SMALL = 0.75F;
 
     /** Something on the screen that can be clicked. */
     record Sign(@Nullable UUID nemesis, @Nullable UUID treasure, float left, float top, float right, float bottom) {
@@ -211,14 +213,18 @@ final class Overlay {
         boolean far = spot.depth() > FAR_AWAY && !chosen;
         String name = nameOf(one.id()).getString();
         String doing = activity(one).getString();
-        int width = far ? font.width(name) : Math.max(font.width(name), chosen ? font.width(doing) : 0);
+        int width = far ? font.width(name) : Math.max(font.width(name), chosen ? Math.round(font.width(doing) * SMALL) : 0);
         int left = Math.round(spot.x() - width * 0.5F) - 2;
-        int top = Math.round(spot.y()) - (chosen ? 24 : 14);
+        int top = Math.round(spot.y()) - (chosen ? 22 : 14);
         int bottom = Math.round(spot.y());
         graphics.fill(left, top, left + width + 4, bottom, SHADE);
         graphics.drawString(font, name, Math.round(spot.x() - font.width(name) * 0.5F), top + 2, one.awake() ? color : 0x909090, false);
         if (chosen) {
-            graphics.drawString(font, doing, Math.round(spot.x() - font.width(doing) * 0.5F), top + 12, 0xC0C0C0, false);
+            graphics.pose().pushPose();
+            graphics.pose().translate(spot.x() - font.width(doing) * 0.5F * SMALL, top + 12.0F, 0.0F);
+            graphics.pose().scale(SMALL, SMALL, 1.0F);
+            graphics.drawString(font, doing, 0, 0, 0xC0C0C0, false);
+            graphics.pose().popPose();
         }
         float share = Mth.clamp(one.health() / Math.max(1.0F, one.most()), 0.0F, 1.0F);
         graphics.fill(left, bottom - 2, left + width + 4, bottom, 0xFF402020);

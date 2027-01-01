@@ -73,12 +73,22 @@ public class DirectorScreen extends Screen {
 
     enum Tool { SELECT, PLACE, ROUTE, TREASURE, BASE }
 
-    private enum Tab { INFO, BODY, ORDERS, PATH }
+    private enum Tab {
+        INFO(32), BODY(39), ORDERS(41), PATH(32);
+
+        private final int width;
+
+        Tab(int width) {
+            this.width = width;
+        }
+    }
 
     // What somebody has chosen stays for the next time
     private static Tool tool = Tool.SELECT;
     private static Tab tab = Tab.INFO;
     private static boolean panels = true;
+    /** The same while somebody looks through the eyes of one of them. Then the whole screen is for what he sees. */
+    private static boolean panelsInHisView;
     private static boolean allWays = true;
     private static int team;
     private static String kit = "";
@@ -370,7 +380,7 @@ public class DirectorScreen extends Screen {
 
     private String layout() {
         CompoundTag overview = DirectorClient.overview();
-        StringBuilder key = new StringBuilder().append(tool).append(tab).append(panels).append(team).append(kit).append(asleep).append(this.chosen).append(this.everybody().size())
+        StringBuilder key = new StringBuilder().append(tool).append(tab).append(this.showsPanels()).append(team).append(kit).append(asleep).append(this.chosen).append(this.everybody().size())
                 .append(overview.getBoolean("Paused")).append(DirectorClient.state().watching()).append(overview.contains("Match"));
         for (Tag entry : overview.getList("Teams", Tag.TAG_COMPOUND)) {
             key.append(((CompoundTag) entry).getInt("Id")).append(((CompoundTag) entry).getString("Name")).append(((CompoundTag) entry).getString("Color"));
@@ -408,7 +418,7 @@ public class DirectorScreen extends Screen {
             tag.putString("Group", Group.ALL.write());
             tag.putBoolean("On", paused);
         }));
-        if (!panels) {
+        if (!this.showsPanels()) {
             return;
         }
         int height = this.height - BAR - 16 - GAP * 2;
@@ -429,8 +439,21 @@ public class DirectorScreen extends Screen {
     }
 
     private void hide(boolean now) {
-        panels = !now;
+        if (DirectorClient.state().watching() == null) {
+            panels = !now;
+        } else {
+            panelsInHisView = !now;
+        }
         this.rebuild();
+    }
+
+    boolean showsPanels() {
+        return DirectorClient.state().watching() == null ? panels : panelsInHisView;
+    }
+
+    /** So much room the list on the left takes. */
+    int leftSide() {
+        return this.showsPanels() ? LEFT + GAP * 2 : 0;
     }
 
     void take(Tool wanted) {
@@ -511,12 +534,14 @@ public class DirectorScreen extends Screen {
     private void initDetails() {
         int x = this.side();
         int y = BAR + GAP + 26;
+        int at = x + 4;
         for (Tab each : Tab.values()) {
             String key = "tab." + each.name().toLowerCase(Locale.ROOT);
-            this.press(x + 4 + each.ordinal() * 38, y, 36, 14, text(key), null, () -> tab == each, () -> {
+            this.press(at, y, each.width, 14, text(key), null, () -> tab == each, () -> {
                 tab = each;
                 this.rebuild();
             });
+            at += each.width + 2;
         }
         y += 18;
         switch (tab) {
@@ -869,8 +894,8 @@ public class DirectorScreen extends Screen {
     // ------------------------------------------------------------------ Mouse
 
     private boolean onPanel(double x, double y) {
-        boolean right = panels && x >= this.side() && y >= BAR && y < this.sideBottom();
-        return y < BAR || panels && x < LEFT + GAP * 2 && y < this.height - 16 || right;
+        boolean right = this.showsPanels() && x >= this.side() && y >= BAR && y < this.sideBottom();
+        return y < BAR || x < this.leftSide() && y < this.height - 16 || right;
     }
 
     private int sideBottom() {
@@ -1292,7 +1317,7 @@ public class DirectorScreen extends Screen {
         UUID watching = DirectorClient.state().watching();
         switch (key) {
             case GLFW.GLFW_KEY_F -> DirectorClient.fly(true);
-            case GLFW.GLFW_KEY_H -> this.hide(panels);
+            case GLFW.GLFW_KEY_H -> this.hide(this.showsPanels());
             case GLFW.GLFW_KEY_F5 -> this.minecraft.options.setCameraType(this.minecraft.options.getCameraType().cycle());
             case GLFW.GLFW_KEY_V -> {
                 if (watching != null) {
@@ -1386,11 +1411,11 @@ public class DirectorScreen extends Screen {
         this.drawPointer(graphics);
         if (watching != null) {
             HisView.drawBelt(graphics, this.width, this.height - 14);
-            HisView.drawKeys(graphics, (panels ? LEFT + GAP * 2 : 0) + 6, this.height - 66);
+            HisView.drawKeys(graphics, this.leftSide() + 6, this.height - 66);
             this.drawThoughts(graphics, watching);
         }
         graphics.fill(0, 0, this.width, BAR, Flat.BACKGROUND);
-        if (panels) {
+        if (this.showsPanels()) {
             graphics.fill(0, BAR, LEFT + GAP * 2, this.height - 16, Flat.BACKGROUND);
             if (this.sideBottom() > BAR) {
                 graphics.fill(this.side(), BAR, this.width, this.sideBottom(), Flat.BACKGROUND);

@@ -5,13 +5,24 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ProjectileWeaponItem;
 import net.minecraft.world.item.TooltipFlag;
 
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /** Every item of the game and of all mods, the same as in the search of the creative inventory. */
 final class ItemCatalog {
@@ -50,6 +61,7 @@ final class ItemCatalog {
         if (stacks.isEmpty()) {
             BuiltInRegistries.ITEM.forEach(item -> stacks.add(new ItemStack(item)));
         }
+        sort(stacks);
         List<Entry> entries = new ArrayList<>(stacks.size());
         for (ItemStack stack : stacks) {
             if (!stack.isEmpty()) {
@@ -57,6 +69,33 @@ final class ItemCatalog {
             }
         }
         return entries;
+    }
+
+    /** What one fights with comes first, and blocks at the very end. The creative inventory does it the other way around. */
+    private static void sort(List<ItemStack> stacks) {
+        Map<Item, Integer> places = new IdentityHashMap<>();
+        int place = 0;
+        for (ResourceKey<CreativeModeTab> key : List.of(CreativeModeTabs.COMBAT, CreativeModeTabs.FOOD_AND_DRINKS, CreativeModeTabs.TOOLS_AND_UTILITIES)) {
+            CreativeModeTab tab = BuiltInRegistries.CREATIVE_MODE_TAB.get(key);
+            if (tab != null) {
+                for (ItemStack stack : tab.getDisplayItems()) {
+                    places.putIfAbsent(stack.getItem(), place);
+                }
+            }
+            place += 2;
+        }
+        stacks.sort(Comparator.comparingInt(stack -> places.getOrDefault(stack.getItem(), isWeaponOrArmor(stack) ? 1 : stack.getItem() instanceof BlockItem ? 9 : 7)));
+    }
+
+    /** Things of other mods, which have their own pages in the creative inventory. */
+    private static boolean isWeaponOrArmor(ItemStack stack) {
+        try {
+            EquipmentSlot slot = LivingEntity.getEquipmentSlotForItem(stack);
+            return slot.isArmor() ? stack.getAttributeModifiers(slot).containsKey(Attributes.ARMOR)
+                    : stack.getItem() instanceof ProjectileWeaponItem || stack.getAttributeModifiers(EquipmentSlot.MAINHAND).containsKey(Attributes.ATTACK_DAMAGE);
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 
     /** What one can search for: the name, the mod, and everything that is written below the name of books and potions. */

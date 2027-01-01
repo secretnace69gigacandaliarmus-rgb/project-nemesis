@@ -3,6 +3,7 @@ package com.projectnemesis.squad;
 import com.projectnemesis.body.NemesisPlayer;
 import com.projectnemesis.hunt.Hunter;
 import com.projectnemesis.hunt.Spots;
+import com.projectnemesis.rival.Physique;
 import com.projectnemesis.rival.Rival;
 import com.projectnemesis.rival.Rivals;
 import net.minecraft.ChatFormatting;
@@ -58,7 +59,9 @@ public final class Match {
         /** One team watches over a treasure, the others want it. If every team has a treasure, all of them do both. */
         TREASURE,
         /** Who stays alive longest? */
-        SURVIVAL;
+        SURVIVAL,
+        /** One of them becomes a giant, and all the others fight against him together. */
+        BOSS;
 
         public String key() {
             return "match.projectnemesis." + this.name().toLowerCase(Locale.ROOT);
@@ -78,15 +81,26 @@ public final class Match {
      * How a game is played.
      *
      * @param minutes  0 for no limit
-     * @param goal     points that decide the game, 0 for "until the time is over or nobody else is left"
-     * @param comeBack the dead ones return after a moment
-     * @param who      for survival: who has to survive
+     * @param goal     points that decide the game, 0 for "until the time is over or nobody else is left". For a boss it is the
+     *                 number of victims after which he has won
+     * @param comeBack the dead ones return after a moment, but never the boss
+     * @param who      for survival: who has to survive. For a boss: who it is, one of these if there are several
      * @param danger   for survival: a kind of mob that comes in waves, {@link Waves#MONSTERS} for a mixture, empty if the world
      *                 (or another mod) is dangerous enough
-     * @param players  for survival: whether real players nearby take part
+     * @param players  for survival and against a boss: whether real players nearby take part
      */
     public record Rules(Mode mode, int minutes, int goal, boolean comeBack, Group who, String danger, boolean players) {
-        public static final Rules DEFAULT = new Rules(Mode.TEAMS, 10, 10, true, Group.ALL, "", false);
+        public static final Rules DEFAULT = usual(Mode.TEAMS, 10);
+
+        /** How this game is played if nobody has changed anything. */
+        public static Rules usual(Mode mode, int minutes) {
+            int goal = switch (mode) {
+                case TEAMS, EVERYONE -> 10;
+                case TREASURE -> 3;
+                case SURVIVAL, BOSS -> 0;
+            };
+            return new Rules(mode, minutes, goal, mode != Mode.SURVIVAL && mode != Mode.BOSS, Group.ALL, "", mode == Mode.BOSS);
+        }
 
         public CompoundTag save() {
             CompoundTag tag = new CompoundTag();
@@ -139,6 +153,9 @@ public final class Match {
     private final ServerBossEvent bar;
     @Nullable
     private final Waves waves;
+    /** The one everybody else fights against, if there is one. */
+    @Nullable
+    private Fighter boss;
     private int age;
     /** Counts down once the game is decided. */
     private int ending = -1;
@@ -189,8 +206,30 @@ public final class Match {
         if (match.fighters.size() < needed) {
             return Component.translatable("message.projectnemesis.match.too_few");
         }
+        if (rules.mode() == Mode.BOSS) {
+            match.chooseBoss(present);
+        }
         squads.start(match);
         return null;
+    }
+
+    private void chooseBoss(List<Rival> present) {
+        List<Rival> candidates = present.stream().filter(this.rules.who()::contains).toList();
+        List<Rival> from = candidates.isEmpty() ? present : candidates;
+        this.boss = this.fighters.get(from.get(this.server.overworld().getRandom().nextInt(from.size())).id());
+    }
+
+    /**
+     * As strong as all the others together, more or less. Whoever has been given a special body before keeps it, so everybody can
+     * make a boss of his own.
+     */
+    private Physique bossBody(Rival rival) {
+        Physique own = rival.ownPhysique();
+        if (!own.isNormal()) {
+            return own;
+        }
+        int others = this.fighters.size() - 1;
+        return new Physique(Math.min(Physique.MOST_HEALTH, 30.0F + 55.0F * others), Math.min(3.0F, 1.5F + 0.25F * others), 1.05F, Math.min(2.5F, 1.1F + 0.15F * others), false);
     }
 
     private List<Squad> teamsWithMembers(List<Rival> present) {
@@ -201,6 +240,7 @@ public final class Match {
     private void gather(List<Rival> present, @Nullable ServerPlayer by) {
         boolean teams = this.rules.mode() == Mode.TEAMS || this.rules.mode() == Mode.TREASURE;
         for (Rival rival : present) {
+            // Against a boss everybody is needed
             if (teams ? rival.squad() != 0 : this.rules.mode() != Mode.SURVIVAL || this.rules.who().contains(rival)) {
                 this.fighters.put(rival.id(), new Fighter(rival.id(), Rivals.displayName(rival), teams ? rival.squad() : 0, false));
             }
@@ -226,6 +266,12 @@ public final class Match {
     /** Everybody healthy, with fresh gear and at his place. */
     void begin() {
         Map<Integer, List<BlockPos>> starts = new HashMap<>();
+        Rival giant = this.boss == null ? null : this.squads.rivals().byId(this.boss.id);
+        if (giant != null) {
+            this.squads.rivals().transform(giant, this.bossBody(giant));
+            this.bar.setColor(BossEvent.BossBarColor.RED);
+            this.bar.setOverlay(BossEvent.BossBarOverlay.NOTCHED_10);
+        }
         for (NemesisPlayer body : this.squads.rivals().bodies()) {
             Fighter fighter = this.fighters.get(body.rival().id());
             if (fighter == null || body.isDeadOrDying()) {
@@ -294,6 +340,33 @@ public final class Match {
         return this.rules.mode() == Mode.EVERYONE;
     }
 
+    /** In this game it does not matter who is in which team. */
+    public boolean ignoresTeams() {
+        return this.rules.mode() == Mode.EVERYONE || this.rules.mode() == Mode.BOSS;
+    }
+
+    /**
+     * Who belongs together in a game without the usual teams.
+     *
+     * @return null if this game says nothing about these two
+     */
+    @Nullable
+    Boolean together(UUID a, UUID b) {
+        if (this.rules.mode() == Mode.EVERYONE) {
+            return false;
+        }
+        if (this.boss == null || !this.fighters.containsKey(a) || !this.fighters.containsKey(b)) {
+            return null;
+        }
+        return this.boss.id.equals(a) == this.boss.id.equals(b);
+    }
+
+    /** The one all the others fight against, null in every other game. */
+    @Nullable
+    public UUID boss() {
+        return this.boss == null ? null : this.boss.id;
+    }
+
     /** Whether somebody still has a chance, so it makes sense to fight against him. */
     public boolean plays(UUID id) {
         Fighter fighter = this.fighters.get(id);
@@ -317,7 +390,7 @@ public final class Match {
     private void assign() {
         for (Fighter fighter : this.fighters.values()) {
             fighter.order = !this.started() || this.ending >= 0 ? Order.of(Duty.REST).at(fighter.start) : switch (this.rules.mode()) {
-                case TEAMS, EVERYONE -> Order.of(Duty.BATTLE);
+                case TEAMS, EVERYONE, BOSS -> Order.of(Duty.BATTLE);
                 case SURVIVAL -> Order.of(Duty.SURVIVE);
                 case TREASURE -> this.treasureOrder(fighter);
             };
@@ -361,6 +434,9 @@ public final class Match {
         if (fighter.squad != 0) {
             this.points.merge(fighter.squad, 1, Integer::sum);
         }
+        if (this.boss != null && fighter != this.boss) {
+            return;
+        }
         int reached = fighter.squad != 0 ? this.points.get(fighter.squad) : fighter.points;
         if (this.rules.goal() > 0 && reached >= this.rules.goal()) {
             this.finish();
@@ -376,7 +452,7 @@ public final class Match {
             return;
         }
         fighter.deaths++;
-        if (!this.rules.comeBack() || this.rules.mode() == Mode.SURVIVAL) {
+        if (!this.rules.comeBack() || this.rules.mode() == Mode.SURVIVAL || fighter == this.boss) {
             fighter.out = true;
             fighter.survived = this.age - COUNTDOWN;
             if (this.rules.mode() == Mode.SURVIVAL) {
@@ -384,7 +460,7 @@ public final class Match {
             }
         }
         Fighter winner = killer == null ? null : this.fighters.get(killer.getUUID());
-        boolean fight = this.rules.mode() == Mode.TEAMS || this.rules.mode() == Mode.EVERYONE;
+        boolean fight = this.rules.mode() == Mode.TEAMS || this.ignoresTeams();
         if (fight && winner != null && winner != fighter && (winner.squad == 0 || winner.squad != fighter.squad)) {
             this.score(winner);
         }
@@ -397,9 +473,9 @@ public final class Match {
             return;
         }
         List<Fighter> left = this.fighters.values().stream().filter(fighter -> !fighter.out).toList();
-        if (left.isEmpty()) {
+        if (left.isEmpty() || this.boss != null && (this.boss.out || left.size() == 1)) {
             this.finish();
-        } else if (this.rules.mode() != Mode.SURVIVAL) {
+        } else if (this.rules.mode() != Mode.SURVIVAL && this.boss == null) {
             int squad = left.get(0).squad;
             if (this.everybodyForHimself() ? left.size() == 1 : left.stream().allMatch(fighter -> fighter.squad == squad)) {
                 this.finish();
@@ -500,6 +576,9 @@ public final class Match {
             if (this.waves != null) {
                 text.append("  ").append(Component.translatable("message.projectnemesis.match.wave", this.waves.number()));
             }
+        } else if (this.boss != null) {
+            this.showBoss(text);
+            return;
         } else if (this.everybodyForHimself()) {
             Fighter best = this.fighters.values().stream().max(Comparator.comparingInt(fighter -> fighter.points)).orElse(null);
             if (best != null && best.points > 0) {
@@ -515,6 +594,18 @@ public final class Match {
         }
         this.bar.setName(text);
         this.bar.setProgress(limit > 0 ? Math.max(0.0F, 1.0F - played / (float) limit) : 1.0F);
+    }
+
+    /** His health instead of the time, like that of every other boss. */
+    private void showBoss(MutableComponent text) {
+        NemesisPlayer body = this.server.getPlayerList().getPlayer(this.boss.id) instanceof NemesisPlayer nemesis ? nemesis : null;
+        float health = body == null || body.isDeadOrDying() ? 0.0F : body.getHealth();
+        float most = body == null ? 1.0F : Math.max(1.0F, body.getMaxHealth());
+        long left = this.fighters.values().stream().filter(fighter -> fighter != this.boss && !fighter.out).count();
+        text.append("  ").append(this.boss.name).append(" " + Math.round(health) + "/" + Math.round(most)).append("  ")
+                .append(Component.translatable("message.projectnemesis.match.against_him", left));
+        this.bar.setName(text);
+        this.bar.setProgress(Math.max(0.0F, Math.min(1.0F, health / most)));
     }
 
     static String clock(int ticks) {
@@ -535,6 +626,11 @@ public final class Match {
             long alive = best.stream().filter(fighter -> !fighter.out).count();
             winner = alive == 1 || alive == 0 && best.size() > 1 ? Component.translatable("message.projectnemesis.match.winner", best.get(0).name)
                     : alive == 0 ? Component.translatable("message.projectnemesis.match.nobody_left") : Component.translatable("message.projectnemesis.match.survivors", alive);
+        } else if (this.boss != null) {
+            List<Fighter> others = this.fighters.values().stream().filter(fighter -> fighter != this.boss).toList();
+            ranking.add(Component.translatable("message.projectnemesis.match.victims", this.boss.name, this.boss.points));
+            others.stream().filter(fighter -> !fighter.out).forEach(fighter -> ranking.add(Component.translatable("message.projectnemesis.match.still_there", fighter.name)));
+            winner = Component.translatable(this.boss.out ? "message.projectnemesis.match.boss_down" : "message.projectnemesis.match.boss_won", this.boss.name);
         } else if (this.everybodyForHimself()) {
             List<Fighter> best = this.fighters.values().stream().sorted(Comparator.comparingInt((Fighter fighter) -> fighter.out ? 1 : 0)
                     .thenComparingInt(fighter -> -fighter.points)).toList();
@@ -577,6 +673,10 @@ public final class Match {
     /** Takes everything away that only belonged to the game. */
     void close() {
         this.bar.removeAllPlayers();
+        Rival giant = this.boss == null ? null : this.squads.rivals().byId(this.boss.id);
+        if (giant != null) {
+            this.squads.rivals().transform(giant, null);
+        }
         if (this.waves != null) {
             this.waves.close();
         }

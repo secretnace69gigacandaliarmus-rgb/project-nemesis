@@ -21,6 +21,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
+import net.minecraftforge.client.event.CustomizeGuiOverlayEvent;
 import net.minecraftforge.client.event.InputEvent;
 import net.minecraftforge.client.event.MovementInputUpdateEvent;
 import net.minecraftforge.client.event.RenderGuiEvent;
@@ -32,6 +33,7 @@ import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -96,6 +98,9 @@ public final class DirectorClient {
             if (packet.watching() == null) {
                 minecraft.options.setCameraType(CameraType.FIRST_PERSON);
             }
+        }
+        if (screen != null && !Objects.equals(watched, packet.watching())) {
+            screen.changed();
         }
     }
 
@@ -284,6 +289,14 @@ public final class DirectorClient {
     public static void onRenderLevel(RenderLevelStageEvent event) {
         if (state.active() && event.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
             VIEW.remember(event);
+        }
+    }
+
+    /** Otherwise the chat would lie below the list on the left. */
+    @SubscribeEvent
+    public static void onChat(CustomizeGuiOverlayEvent.Chat event) {
+        if (state.active() && screen != null && Minecraft.getInstance().screen == screen) {
+            event.setPosX(event.getPosX() + screen.leftSide());
         }
     }
 

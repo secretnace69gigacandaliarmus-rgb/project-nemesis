@@ -431,9 +431,9 @@ public class CommanderScreen extends Screen {
         int y = TOP;
         for (Match.Mode mode : Match.Mode.values()) {
             Button button = this.button(Component.translatable(mode.key()), LIST_X, y, LIST_WIDTH, Tooltip.create(Component.translatable(mode.key() + ".tooltip")),
-                    () -> this.change(new Match.Rules(mode, rules.minutes(), usualGoal(mode), mode != Match.Mode.SURVIVAL, rules.who(), rules.danger(), rules.players())));
+                    () -> this.change(usual(mode)));
             button.active = rules.mode() != mode && !running;
-            y += 22;
+            y += 20;
         }
         y = TOP;
         this.step(y, TIMES, rules.minutes(), rules.minutes() == 0 ? text("time.none") : text("time", rules.minutes()), running,
@@ -442,13 +442,17 @@ public class CommanderScreen extends Screen {
         if (rules.mode() == Match.Mode.SURVIVAL) {
             this.initSurvival(y, running);
         } else {
-            this.step(y, GOALS, rules.goal(), rules.goal() == 0 ? text("goal.none") : text("goal", rules.goal()), running,
+            String goal = rules.mode() == Match.Mode.BOSS ? "victims" : "goal";
+            this.step(y, GOALS, rules.goal(), rules.goal() == 0 ? text(goal + ".none") : text(goal, rules.goal()), running,
                     value -> new Match.Rules(rules.mode(), rules.minutes(), value, rules.comeBack(), rules.who(), rules.danger(), rules.players()));
             y += 23;
             if (rules.mode() != Match.Mode.TREASURE) {
                 this.addRenderableWidget(CycleButton.onOffBuilder(rules.comeBack()).withTooltip(value -> tip("come_back"))
                         .create(this.left + SIDE_X, this.top + y, SIDE_WIDTH, BUTTON, text("come_back"), (button, value) -> this.change(
                                 new Match.Rules(rules.mode(), rules.minutes(), rules.goal(), value, rules.who(), rules.danger(), rules.players())))).active = !running;
+                if (rules.mode() == Match.Mode.BOSS) {
+                    this.initWho(y + 23, "boss", running);
+                }
             } else {
                 this.sideList = this.addList(SIDE_X, y + 11, SIDE_WIDTH, BOTTOM - y - 15, 24);
             }
@@ -463,8 +467,10 @@ public class CommanderScreen extends Screen {
         }
     }
 
-    private static int usualGoal(Match.Mode mode) {
-        return mode == Match.Mode.TREASURE ? 3 : mode == Match.Mode.SURVIVAL ? 0 : 10;
+    /** The time and who takes part stay as they were. */
+    private static Match.Rules usual(Match.Mode mode) {
+        Match.Rules usual = Match.Rules.usual(mode, rules.minutes());
+        return new Match.Rules(mode, usual.minutes(), usual.goal(), usual.comeBack(), rules.who(), rules.danger(), rules.players() || usual.players());
     }
 
     private void change(Match.Rules changed) {
@@ -491,17 +497,26 @@ public class CommanderScreen extends Screen {
         more.active = !running && at < values.length - 1;
     }
 
-    private void initSurvival(int y, boolean running) {
+    /** Who has to survive, or who is the boss, and whether real players take part. */
+    private void initWho(int y, String key, boolean running) {
+        boolean boss = rules.mode() == Match.Mode.BOSS;
         List<Group> groups = new ArrayList<>(List.of(Group.ALL));
-        this.all("Teams").forEach(team -> groups.add(Group.squad(team.getInt("Id"))));
+        if (!boss) {
+            this.all("Teams").forEach(team -> groups.add(Group.squad(team.getInt("Id"))));
+        }
         this.all("Nemesis").forEach(one -> groups.add(Group.one(one.getUUID("Id"))));
-        this.addRenderableWidget(CycleButton.<Group>builder(this::survivorName).withValues(groups).withInitialValue(groups.contains(rules.who()) ? rules.who() : Group.ALL)
-                .withTooltip(value -> tip("who"))
-                .create(this.left + SIDE_X, this.top + y, SIDE_WIDTH, BUTTON, text("who"), (button, value) -> this.change(
+        this.addRenderableWidget(CycleButton.<Group>builder(group -> boss && group.kind() == Group.Kind.ALL ? text("boss.anyone") : this.survivorName(group))
+                .withValues(groups).withInitialValue(groups.contains(rules.who()) ? rules.who() : Group.ALL)
+                .withTooltip(value -> tip(key))
+                .create(this.left + SIDE_X, this.top + y, SIDE_WIDTH, BUTTON, text(key), (button, value) -> this.change(
                         new Match.Rules(rules.mode(), rules.minutes(), rules.goal(), rules.comeBack(), value, rules.danger(), rules.players())))).active = !running;
         this.addRenderableWidget(CycleButton.onOffBuilder(rules.players()).withTooltip(value -> tip("players"))
                 .create(this.left + SIDE_X, this.top + y + 23, SIDE_WIDTH, BUTTON, text("players"), (button, value) -> this.change(
                         new Match.Rules(rules.mode(), rules.minutes(), rules.goal(), rules.comeBack(), rules.who(), rules.danger(), value)))).active = !running;
+    }
+
+    private void initSurvival(int y, boolean running) {
+        this.initWho(y, "who", running);
         int kind = rules.danger().isEmpty() ? 0 : rules.danger().equals("monsters") ? 1 : 2;
         this.addRenderableWidget(CycleButton.<Integer>builder(value -> text("danger." + value)).withValues(0, 1, 2).withInitialValue(kind)
                 .withTooltip(value -> tip("danger." + value))
@@ -1066,7 +1081,7 @@ public class CommanderScreen extends Screen {
     }
 
     private void drawGames(GuiGraphics graphics) {
-        graphics.drawWordWrap(this.font, Component.translatable(rules.mode().key() + ".tooltip"), this.left + LIST_X, this.top + TOP + 94, LIST_WIDTH, LABEL);
+        graphics.drawWordWrap(this.font, Component.translatable(rules.mode().key() + ".tooltip"), this.left + LIST_X, this.top + TOP + 5 + 20 * Match.Mode.values().length, LIST_WIDTH, LABEL);
         if (rules.mode() == Match.Mode.TREASURE) {
             this.line(graphics, this.all("Treasures").isEmpty() ? text("treasures.none") : text("treasures"), SIDE_X, TOP + 48, SIDE_WIDTH, LABEL);
         } else if (rules.mode() == Match.Mode.SURVIVAL && !rules.danger().isEmpty() && !rules.danger().equals("monsters")) {

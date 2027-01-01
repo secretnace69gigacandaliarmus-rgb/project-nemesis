@@ -267,9 +267,7 @@ public final class NemesisCommand {
     }
 
     private static int play(CommandContext<CommandSourceStack> context, Match.Mode mode, int minutes) {
-        int goal = mode == Match.Mode.TREASURE ? 3 : mode == Match.Mode.SURVIVAL ? 0 : 10;
-        Component problem = Match.start(Squads.get(context.getSource().getServer()), new Match.Rules(mode, minutes, goal, mode != Match.Mode.SURVIVAL, Group.ALL, "", false),
-                context.getSource().getPlayer());
+        Component problem = Match.start(Squads.get(context.getSource().getServer()), Match.Rules.usual(mode, minutes), context.getSource().getPlayer());
         if (problem != null) {
             context.getSource().sendFailure(problem);
             return 0;

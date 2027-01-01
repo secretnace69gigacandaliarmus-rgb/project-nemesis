@@ -59,6 +59,9 @@ public final class Rival {
     private Order order;
     private boolean awake = true;
     private Physique physique = Physique.NORMAL;
+    /** As long as a game wants it he has another body. It is never saved. */
+    @Nullable
+    private Physique disguise;
     /** A way somebody has drawn for him, and the point he goes to at the moment. */
     @Nullable
     private Route route;
@@ -210,8 +213,18 @@ public final class Rival {
         this.awake = awake;
     }
 
+    /** What is different about his body right now. */
     public Physique physique() {
+        return this.disguise != null ? this.disguise : this.physique;
+    }
+
+    /** What somebody has chosen for him, no matter what a game does with him at the moment. */
+    public Physique ownPhysique() {
         return this.physique;
+    }
+
+    void disguise(@Nullable Physique physique) {
+        this.disguise = physique;
     }
 
     /** Use {@link Rivals#shape}, so everybody can see it at once. */

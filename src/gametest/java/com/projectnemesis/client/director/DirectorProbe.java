@@ -5,8 +5,10 @@ import com.projectnemesis.networking.DirectorStatePacket;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
@@ -73,9 +75,8 @@ public final class DirectorProbe {
 
     /** @param share how far to the right, from 0 to 1 */
     public static void press(String key, double share) {
-        Component label = Component.translatable("gui.projectnemesis.director." + key);
         for (GuiEventListener child : List.copyOf(game().screen.children())) {
-            if (child instanceof Flat flat && flat.getMessage().getString().equals(label.getString())) {
+            if (child instanceof Flat flat && flat.getMessage().getContents() instanceof TranslatableContents label && label.getKey().equals("gui.projectnemesis.director." + key)) {
                 double x = flat.getX() + 2.5 + (flat.getWidth() - 5) * share;
                 double y = flat.getY() + flat.getHeight() * 0.5;
                 flat.mouseClicked(x, y, 0);
@@ -83,7 +84,7 @@ public final class DirectorProbe {
                 return;
             }
         }
-        throw new IllegalStateException("There is no button " + label.getString());
+        throw new IllegalStateException("There is no button " + key);
     }
 
     /** Where a place of the world is on the screen. */
@@ -122,8 +123,9 @@ public final class DirectorProbe {
     }
 
     public static void key(int key) {
-        game().screen.keyPressed(key, 0, 0);
-        game().screen.keyReleased(key, 0, 0);
+        Screen open = game().screen;
+        open.keyPressed(key, 0, 0);
+        open.keyReleased(key, 0, 0);
     }
 
     public static void fly(boolean now) {
@@ -135,7 +137,7 @@ public final class DirectorProbe {
         List<String> found = new ArrayList<>();
         for (GuiEventListener child : game().screen.children()) {
             if (child instanceof AbstractWidget widget && child instanceof Flat
-                    && widget.getMessage().getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents label) {
+                    && widget.getMessage().getContents() instanceof TranslatableContents label) {
                 String text = translate.apply(label.getKey(), label.getArgs());
                 int room = child instanceof Flat.Slide ? widget.getWidth() - 40 : widget.getWidth() - 4;
                 if (text != null && game().font.width(text) > room) {

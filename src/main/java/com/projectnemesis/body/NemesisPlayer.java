@@ -326,7 +326,7 @@ public class NemesisPlayer extends ServerPlayer {
     @Override
     public boolean isAlliedTo(Entity other) {
         Squads squads = Rivals.get(this.server).squads();
-        return squads.friends(this, other) || !squads.everybodyForHimself() && super.isAlliedTo(other);
+        return squads.friends(this, other) || !squads.ignoresTeams() && super.isAlliedTo(other);
     }
 
     /** Players can always hurt him, even where fighting between players is switched off. Only his friends cannot. */

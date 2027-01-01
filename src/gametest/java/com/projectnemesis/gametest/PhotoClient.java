@@ -549,6 +549,10 @@ public final class PhotoClient {
         pause(12);
         act("labels of the survival game", PhotoClient::checkLabels);
         photo(prefix + "_7_survival");
+        act("boss game", () -> pressButton(Component.translatable(Match.Mode.BOSS.key())));
+        pause(12);
+        act("labels of the boss game", PhotoClient::checkLabels);
+        photo(prefix + "_7_boss");
         act("team game", () -> pressButton(Component.translatable(Match.Mode.TEAMS.key())));
         pause(5);
         act("kits", () -> pressTool("page.kits"));
@@ -678,6 +682,18 @@ public final class PhotoClient {
         step("it has started", 20, () -> squads().match() != null && squads().match().started());
         pause(80);
         photo("35_game_names");
+        onServer("a boss fight", level -> {
+            squads().stopMatch();
+            Rivals rivals = Rivals.get(level.getServer());
+            rivals.all().forEach(rival -> rivals.call(rival, level, new Vec3(rivals.all().indexOf(rival) * 2 - 4.5, GROUND, rivals.all().indexOf(rival) == 0 ? 14.5 : 6.5)));
+            squads().equip(Group.ALL, GearChoice.of(Loadout.IRON));
+            player().teleportTo(level, 0.5, GROUND, -3.5, 0.0F, 4.0F);
+            Component problem = Match.start(squads(), new Match.Rules(Match.Mode.BOSS, 5, 0, false, Group.of(rivals.all().get(0)), "", false), player());
+            MC.execute(() -> result(problem == null, "The boss fight starts"));
+        });
+        step("they fight the boss", 40, () -> squads().match() != null && squads().match().started() && bodies().stream().filter(body -> body.nemesisBrain().isFighting()).count() >= 4);
+        pause(30);
+        photo("36_boss_names");
         onServer("the end", level -> {
             squads().stopMatch();
             clear(level);
@@ -838,6 +854,10 @@ public final class PhotoClient {
         photo("48_his_view");
         pause(40);
         photo("49_his_view_later");
+        act("with the menu", () -> DirectorProbe.key(GLFW.GLFW_KEY_H));
+        pause(5);
+        photo("49_his_view_with_menu");
+        act("without it", () -> DirectorProbe.key(GLFW.GLFW_KEY_H));
         act("from behind", () -> DirectorProbe.key(GLFW.GLFW_KEY_F5));
         pause(5);
         photo("49_his_view_from_behind");

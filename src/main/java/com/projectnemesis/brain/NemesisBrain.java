@@ -51,6 +51,7 @@ import java.util.Map;
  *   <li>{@link Mission}: what he has been told to do, and who is a friend or an enemy</li>
  *   <li>{@link Opponent}: who is around, and what each of them does</li>
  *   <li>{@link Combat}: the network that fights</li>
+ *   <li>{@link Tricks}: potions, ender pearls and other special things</li>
  *   <li>{@link Hunter}: the way to his prey and everything else between two fights</li>
  *   <li>{@link Strategist}: how to begin the next fight</li>
  *   <li>{@link Dreamer}: practice in his imagination</li>
@@ -74,6 +75,7 @@ public final class NemesisBrain {
     private final Learning learning;
     private final Hunter hunter;
     private final Combat combat;
+    private final Tricks tricks;
     private final Mission mission;
     private final StateReader myReader = new StateReader();
     private final FighterState me = new FighterState();
@@ -105,6 +107,7 @@ public final class NemesisBrain {
         this.hunter = new Hunter(body, this);
         this.combat = new Combat(body, this.learning, this.me);
         this.mission = new Mission(body, rival);
+        this.tricks = new Tricks(body);
     }
 
     public Learning learning() {
@@ -155,7 +158,9 @@ public final class NemesisBrain {
         this.mission.tick();
         this.perceive();
         this.judge();
-        if (this.fighting && this.target != null) {
+        if (this.playsATrick()) {
+            this.combat.rest();
+        } else if (this.fighting && this.target != null) {
             this.hunter.fighting();
             if (!this.hunter.navigator().cutFree()) {
                 this.hunter.navigator().stop();
@@ -169,6 +174,14 @@ public final class NemesisBrain {
         }
         this.study();
         this.finishEncounters();
+    }
+
+    /** Whether he drinks or throws something right now instead of fighting or walking. */
+    private boolean playsATrick() {
+        boolean fights = this.fighting && this.target != null;
+        LivingEntity enemy = fights ? this.target.entity : this.detour != null ? this.detour : this.mission.runs() ? null : this.prey;
+        boolean gun = fights && this.me.held == FighterState.GUN;
+        return this.tricks.tick(enemy, fights, !gun && !this.hunter.navigator().isWorking() && this.me.using != FighterState.EATING);
     }
 
     private void lookAtMyself() {
@@ -389,6 +402,10 @@ public final class NemesisBrain {
                 return o.sees && flat < far && up < 3.2;
             }
             return o.sees && ahead && flat < 2.3 && (up < 2.5 || above);
+        }
+        if (this.mission.onRoute()) {
+            // Somebody has told him exactly where to go, so he only defends himself
+            return o.sees && up < 3.2 && flat < (this.now - o.lastHitOnMe < 60 ? 6.0 : 2.6);
         }
         boolean armed = this.armed();
         double range = armed && o.sees ? this.gunRange(o) : 0.0;

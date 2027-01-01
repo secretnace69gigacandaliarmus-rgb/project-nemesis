@@ -392,6 +392,17 @@ public final class Hands {
         this.backpack.forget();
     }
 
+    /** Throws what he holds, in the direction he looks. */
+    public boolean throwHeld() {
+        ItemStack stack = this.player.getMainHandItem();
+        InteractionResult result = this.player.gameMode.useItem(this.player, this.player.level(), stack, InteractionHand.MAIN_HAND);
+        if (result.shouldSwing()) {
+            this.player.swing(InteractionHand.MAIN_HAND);
+        }
+        this.backpack.forget();
+        return result.consumesAction();
+    }
+
     // ------------------------------------------------------------------ Digging and building
 
     /**

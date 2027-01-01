@@ -78,6 +78,7 @@ public final class Mission {
     @Nullable
     private Post post;
     private boolean runs;
+    private boolean onRoute;
     /** So long he has been waiting for the others. */
     private int waited;
     /** Where the one he guards was a moment ago, and since when he has not moved, in ticks. */
@@ -114,6 +115,11 @@ public final class Mission {
     @Nullable
     public Post post() {
         return this.post;
+    }
+
+    /** He follows a way somebody has drawn for him. Nothing on both sides of it matters. */
+    public boolean onRoute() {
+        return this.onRoute;
     }
 
     /** He has something better to do than to fight, for example to bring a treasure home. */
@@ -172,7 +178,8 @@ public final class Mission {
         if (this.order.duty() != Duty.SURVIVE) {
             this.survivor.stop();
         }
-        switch (this.followsRoute(old) ? Duty.REST : this.order.duty()) {
+        this.onRoute = this.followsRoute();
+        switch (this.onRoute ? Duty.REST : this.order.duty()) {
             case HUNT -> this.hunt(old);
             case BATTLE -> this.battle(old);
             case ATTACK -> this.attack();
@@ -181,7 +188,7 @@ public final class Mission {
             case SURVIVE -> this.survive(old);
             case REST -> { }
         }
-        if (this.prey == null && !this.runs) {
+        if (this.prey == null && !this.runs && !this.onRoute) {
             this.prey = this.closest(old, this.grudges.keySet().stream().map(this.squads()::find).toList(), LEASH);
         }
         if (this.prey != null && this.order.place() == null) {
@@ -196,7 +203,7 @@ public final class Mission {
      *
      * @return false if there is none, or if it has just come to its end
      */
-    private boolean followsRoute(@Nullable LivingEntity old) {
+    private boolean followsRoute() {
         Route route = this.rival.route();
         ServerLevel level = route == null ? null : this.body.server.getLevel(route.dimension());
         if (level == null) {

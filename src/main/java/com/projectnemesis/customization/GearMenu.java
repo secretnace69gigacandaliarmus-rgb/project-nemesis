@@ -7,6 +7,7 @@ import com.projectnemesis.rival.StarterGear;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -89,7 +90,9 @@ public class GearMenu extends AbstractContainerMenu {
 
     /** The editor is for builders and admins. In survival nobody disarms his rival with a menu. */
     public static boolean mayEdit(Player player) {
-        return player.isCreative() || player.hasPermissions(2);
+        return player.isCreative() || player.hasPermissions(2)
+                // In director mode he is a spectator, but he has been asked already
+                || player instanceof ServerPlayer director && Rivals.get(director.server).directors().directs(director);
     }
 
     @Override

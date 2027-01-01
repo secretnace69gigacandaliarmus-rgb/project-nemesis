@@ -248,7 +248,9 @@ public final class Hands {
      * crosshair and with nothing in between.
      */
     public boolean mayHit(LivingEntity target, @Nullable Watcher watcher, FighterState me, FighterState foe) {
-        if (watcher != null && target instanceof Player && !watcher.fairReach(me, foe, true)) {
+        // Whoever is larger than a player reaches further, and everybody can see why
+        boolean large = this.player instanceof NemesisPlayer nemesis && nemesis.rival().physique().size() > 1.0F;
+        if (watcher != null && target instanceof Player && !large && !watcher.fairReach(me, foe, true)) {
             return false;
         }
         return this.aimedAt(target) != null;

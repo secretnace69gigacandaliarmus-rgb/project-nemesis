@@ -56,6 +56,8 @@ public final class Hunter {
         INTERCEPTING,
         /** Gets back what belongs to his team. */
         RETURNING,
+        /** Follows a way that somebody has drawn for him. */
+        ON_ROUTE,
         /** In a hole in the ground, see {@link Shelter}. */
         HIDING,
         /** Switched off. */

@@ -13,14 +13,14 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** A list of rows that can be clicked and scrolled. What a row looks like is decided by whoever fills the list. */
-final class RowList extends AbstractWidget {
+public final class RowList extends AbstractWidget {
     private static final int BAR = 4;
     private static final int BACKGROUND = 0x60000000;
     private static final int HOVERED = 0x30FFFFFF;
     private static final int SELECTED = 0x505A7AFF;
 
     /** One row. */
-    interface Row {
+    public interface Row {
         void draw(GuiGraphics graphics, Font font, int x, int y, int width, int mouseX, int mouseY);
 
         /** @param x where it was clicked, seen from the left side of the row */
@@ -35,21 +35,21 @@ final class RowList extends AbstractWidget {
     private List<Row> rows = new ArrayList<>();
     private double scroll;
 
-    RowList(int x, int y, int width, int height, int rowHeight) {
+    public RowList(int x, int y, int width, int height, int rowHeight) {
         super(x, y, width, height, Component.empty());
         this.rowHeight = rowHeight;
     }
 
-    void fill(List<Row> rows) {
+    public void fill(List<Row> rows) {
         this.rows = rows;
         this.scroll = Mth.clamp(this.scroll, 0.0, this.most());
     }
 
-    double scroll() {
+    public double scroll() {
         return this.scroll;
     }
 
-    void scrollTo(double scroll) {
+    public void scrollTo(double scroll) {
         this.scroll = Mth.clamp(scroll, 0.0, this.most());
     }
 

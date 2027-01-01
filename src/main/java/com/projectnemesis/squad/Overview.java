@@ -13,6 +13,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.ItemStack;
@@ -133,6 +134,8 @@ public final class Overview {
         tag.putInt("Level", Skill.level(rival.learning(viewer.server).knowledge().experience));
         tag.putInt("Kills", rival.kills());
         tag.putInt("Deaths", rival.deaths());
+        tag.putString("Character", rival.personality().name());
+        tag.put("Physique", rival.physique().save());
         NemesisPlayer body = squads.rivals().body(rival);
         if (body == null) {
             tag.putString("Activity", rival.state() == Rival.State.AWAY ? "DEAD" : "GONE");
@@ -142,6 +145,15 @@ public final class Overview {
         tag.putString("Activity", !squads.awake(rival) ? Hunter.Activity.OFF.name() : activity.name());
         tag.putFloat("Health", body.getHealth());
         tag.putFloat("MaxHealth", body.getMaxHealth());
+        tag.putInt("Food", body.getFoodData().getFoodLevel());
+        tag.putInt("Armor", body.getArmorValue());
+        tag.putString("Place", body.blockPosition().toShortString());
+        tag.putString("World", body.level().dimension().location().toString());
+        ListTag worn = new ListTag();
+        for (EquipmentSlot slot : EquipmentSlot.values()) {
+            worn.add(icon(body.getItemBySlot(slot)));
+        }
+        tag.put("Worn", worn);
         tag.putInt("Distance", body.level() == viewer.level() ? Math.round(body.distanceTo(viewer)) : -1);
         LivingEntity target = body.nemesisBrain().isFighting() ? body.nemesisBrain().target() : body.nemesisBrain().prey();
         if (target != null && squads.awake(rival)) {

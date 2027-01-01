@@ -7,6 +7,7 @@ import com.projectnemesis.body.NemesisPlayer;
 import com.projectnemesis.config.NemesisConfig;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.level.Level;
@@ -15,6 +16,7 @@ import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
@@ -72,6 +74,8 @@ public final class Navigator {
     private int waited;
     /** When somebody has last asked him to go somewhere. */
     private int askedAt = -100;
+    @Nullable
+    private BlockPos wanted;
     /** The way to the surface while he is short of air. */
     @Nullable
     private List<BlockPos> toAir;
@@ -126,6 +130,21 @@ public final class Navigator {
         return this.go(goal, radius, hurry, false, true);
     }
 
+    /** The places on the way he is going to walk, the next one first. Empty if he has no way at the moment. */
+    public List<BlockPos> ahead() {
+        List<BlockPos> places = new ArrayList<>();
+        for (int i = this.index; this.path != null && i < this.path.size(); i++) {
+            places.add(this.path.get(i).pos());
+        }
+        return places;
+    }
+
+    /** Where he wants to get at the moment, null if he stays where he is. */
+    @Nullable
+    public BlockPos goal() {
+        return this.isAsked() ? this.wanted : null;
+    }
+
     /** Whether he wanted to get somewhere just now, no matter whether he knows a way. */
     public boolean isAsked() {
         return this.player.tickCount - this.askedAt <= 1;
@@ -138,6 +157,7 @@ public final class Navigator {
 
     private boolean go(BlockPos goal, double radius, boolean hurry, boolean sneak, boolean wantsCare) {
         this.askedAt = this.player.tickCount;
+        this.wanted = goal;
         this.freeing = Math.max(0, this.freeing - 1);
         if (wantsCare && this.freeing == 0 && this.path == null && this.player.tickCount - this.lockChecked >= 40) {
             this.lockChecked = this.player.tickCount;
@@ -680,7 +700,7 @@ public final class Navigator {
         if (state.is(Blocks.POWDER_SNOW) || state.is(Blocks.COBWEB)) {
             return true;
         }
-        if (state.isAir() || state.getBlock() instanceof DoorBlock || state.getBlock() instanceof FenceGateBlock) {
+        if (state.isAir() || state.getBlock() instanceof DoorBlock || state.getBlock() instanceof FenceGateBlock || state.is(BlockTags.CLIMBABLE)) {
             return false;
         }
         var shape = state.getCollisionShape(level, pos);
@@ -809,12 +829,13 @@ public final class Navigator {
      * @return true while he is busy with it
      */
     public boolean cutFree() {
-        BlockPos feet = this.player.blockPosition();
-        for (BlockPos pos : new BlockPos[]{feet.above(), feet}) {
+        // It is enough if it touches him at one side
+        AABB box = this.player.getBoundingBox().deflate(1.0E-3);
+        for (BlockPos pos : BlockPos.betweenClosed(Mth.floor(box.minX), Mth.floor(box.minY), Mth.floor(box.minZ), Mth.floor(box.maxX), Mth.floor(box.maxY), Mth.floor(box.maxZ))) {
             BlockState state = this.player.level().getBlockState(pos);
             if (state.is(Blocks.COBWEB) || state.is(Blocks.POWDER_SNOW) && NemesisConfig.DIGGING.get()) {
                 this.legs.press(0, 0, false, false, false);
-                this.hands.dig(pos);
+                this.hands.dig(pos.immutable());
                 return true;
             }
         }

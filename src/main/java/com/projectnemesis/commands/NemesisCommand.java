@@ -20,6 +20,7 @@ import com.projectnemesis.hunt.Hunter;
 import com.projectnemesis.kit.GearKit;
 import com.projectnemesis.kit.Kits;
 import com.projectnemesis.networking.CommanderPacket;
+import com.projectnemesis.networking.DirectorPacket;
 import com.projectnemesis.networking.ModNetwork;
 import com.projectnemesis.rival.Rival;
 import com.projectnemesis.rival.Rivals;
@@ -99,6 +100,10 @@ public final class NemesisCommand {
         root.then(Commands.literal("menu").executes(context -> {
             ServerPlayer player = context.getSource().getPlayerOrException();
             ModNetwork.sendToPlayer(player, CommanderPacket.open(player, CommanderItem.groupOf(player)));
+            return 1;
+        }));
+        root.then(Commands.literal("director").executes(context -> {
+            new DirectorPacket(DirectorPacket.Action.TOGGLE, new CompoundTag()).carryOut(context.getSource().getPlayerOrException());
             return 1;
         }));
         root.then(wake("off", false));

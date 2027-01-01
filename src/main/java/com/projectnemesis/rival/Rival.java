@@ -9,6 +9,7 @@ import com.projectnemesis.customization.Appearance;
 import com.projectnemesis.squad.Duty;
 import com.projectnemesis.squad.GearChoice;
 import com.projectnemesis.squad.Order;
+import com.projectnemesis.squad.Route;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -57,6 +58,11 @@ public final class Rival {
     @Nullable
     private Order order;
     private boolean awake = true;
+    private Physique physique = Physique.NORMAL;
+    /** A way somebody has drawn for him, and the point he goes to at the moment. */
+    @Nullable
+    private Route route;
+    private int step;
     /** Game time until which he leaves a player alone. */
     private final Map<UUID, Long> peace = new HashMap<>();
 
@@ -204,6 +210,31 @@ public final class Rival {
         this.awake = awake;
     }
 
+    public Physique physique() {
+        return this.physique;
+    }
+
+    /** Use {@link Rivals#shape}, so everybody can see it at once. */
+    void setPhysique(Physique physique) {
+        this.physique = physique;
+    }
+
+    @Nullable
+    public Route route() {
+        return this.route;
+    }
+
+    /** The point of his route he goes to at the moment. */
+    public int step() {
+        return this.step;
+    }
+
+    /** @param step the point he begins with */
+    public void setRoute(@Nullable Route route, int step) {
+        this.route = route == null || route.points().isEmpty() ? null : route;
+        this.step = this.route == null ? 0 : Math.max(0, Math.min(this.route.points().size() - 1, step));
+    }
+
     /** An order only for him: a player is hunted, everything else is attacked. Null and he does again what the others do. */
     public void hunt(@Nullable LivingEntity target) {
         if (target == null) {
@@ -255,6 +286,13 @@ public final class Rival {
             tag.put("Order", this.order.save());
         }
         tag.putBoolean("Awake", this.awake);
+        if (!this.physique.isNormal()) {
+            tag.put("Physique", this.physique.save());
+        }
+        if (this.route != null) {
+            tag.put("Route", this.route.save());
+            tag.putInt("Step", this.step);
+        }
         if (this.diedWhere != null) {
             GlobalPos.CODEC.encodeStart(NbtOps.INSTANCE, this.diedWhere).result().ifPresent(place -> tag.put("DiedWhere", place));
         }
@@ -288,6 +326,10 @@ public final class Rival {
             rival.order = Order.about(Duty.ATTACK, tag.getUUID("MobPrey"), "").after(Order.HUNT);
         }
         rival.awake = !tag.contains("Awake") || tag.getBoolean("Awake");
+        rival.physique = Physique.load(tag.getCompound("Physique"));
+        if (tag.contains("Route")) {
+            rival.setRoute(Route.load(tag.getCompound("Route")), tag.getInt("Step"));
+        }
         rival.diedWhere = tag.contains("DiedWhere") ? GlobalPos.CODEC.parse(NbtOps.INSTANCE, tag.get("DiedWhere")).result().orElse(null) : null;
         rival.returnsSoon = tag.getBoolean("ReturnsSoon");
         CompoundTag peaceTag = tag.getCompound("Peace");

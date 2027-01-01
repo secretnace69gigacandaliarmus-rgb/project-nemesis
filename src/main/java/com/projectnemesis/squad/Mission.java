@@ -172,7 +172,7 @@ public final class Mission {
         if (this.order.duty() != Duty.SURVIVE) {
             this.survivor.stop();
         }
-        switch (this.order.duty()) {
+        switch (this.followsRoute(old) ? Duty.REST : this.order.duty()) {
             case HUNT -> this.hunt(old);
             case BATTLE -> this.battle(old);
             case ATTACK -> this.attack();
@@ -188,6 +188,42 @@ public final class Mission {
             // Wherever he ends up, that is where he stays afterwards
             this.home = GlobalPos.of(this.body.level().dimension(), Hunter.cell(this.body));
         }
+    }
+
+    /**
+     * Somebody has drawn a way for him. This comes before everything else, only who attacks him or stands in his way makes him
+     * stop for a moment.
+     *
+     * @return false if there is none, or if it has just come to its end
+     */
+    private boolean followsRoute(@Nullable LivingEntity old) {
+        Route route = this.rival.route();
+        ServerLevel level = route == null ? null : this.body.server.getLevel(route.dimension());
+        if (level == null) {
+            this.rival.setRoute(null, 0);
+            return false;
+        }
+        int step = this.rival.step();
+        BlockPos next = route.points().get(step);
+        boolean last = step == route.points().size() - 1;
+        boolean there = level == this.body.level() && Math.abs(this.body.getY() - next.getY()) < 2.6
+                && Vec3.atBottomCenterOf(next).subtract(this.body.position()).horizontalDistance() < (last ? 1.0 : 1.7);
+        boolean given = this.body.nemesisBrain().hunter().navigator().failures() > 5;
+        if (there || given && !last) {
+            if (!last || route.end() == Route.End.LOOP) {
+                this.rival.setRoute(route, last ? 0 : step + 1);
+                this.body.nemesisBrain().hunter().navigator().startOver();
+                next = route.points().get(this.rival.step());
+            } else if (route.end() == Route.End.CARRY_ON) {
+                this.rival.setRoute(null, 0);
+                this.home = GlobalPos.of(level.dimension(), next);
+                this.squads().changed();
+                return false;
+            }
+        }
+        this.home = GlobalPos.of(level.dimension(), next);
+        this.post = new Post(level, next, 1.0, route.runs() && !there, Hunter.Activity.ON_ROUTE, null);
+        return true;
     }
 
     private List<LivingEntity> findFriends() {
@@ -480,9 +516,9 @@ public final class Mission {
         }
         List<LivingEntity> guards = this.around(center, level, INTRUDER, old);
         boolean first = this.closestTo(center, level, team) == this.body;
-        // Whoever is not busy with one of the others has time for him
-        boolean idle = guards.stream().anyMatch(guard -> team.stream().noneMatch(friend -> friend != this.body && friend.nemesisBrain().target() == guard
-                && friend.distanceTo(guard) < 7.0F));
+        // Whoever is close and not busy with one of the others has time for him
+        boolean idle = guards.stream().filter(guard -> guard.position().closerThan(center, KEEPER) || guard.distanceTo(this.body) < 6.0F)
+                .anyMatch(guard -> team.stream().noneMatch(friend -> friend != this.body && friend.nemesisBrain().target() == guard && friend.distanceTo(guard) < 7.0F));
         this.takes = first || guards.isEmpty();
         this.runs = this.takes && !idle && away < ASSAULT;
         this.prey = this.runs || guards.isEmpty() ? null : this.closest(old, guards, CHASE);
@@ -721,6 +757,6 @@ public final class Mission {
 
     /** How far he may go away to pick something up or to look for food. */
     public boolean mayWander() {
-        return !this.runs && this.order.duty() != Duty.GUARD && (this.role == null || this.role == Captain.Role.ATTACK);
+        return !this.runs && this.order.duty() != Duty.GUARD && this.rival.route() == null && (this.role == null || this.role == Captain.Role.ATTACK);
     }
 }

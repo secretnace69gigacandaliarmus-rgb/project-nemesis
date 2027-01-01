@@ -9,6 +9,7 @@ import com.projectnemesis.brain.plan.Personality;
 import com.projectnemesis.config.NemesisConfig;
 import com.projectnemesis.customization.Appearance;
 import com.projectnemesis.customization.StarterTemplate;
+import com.projectnemesis.director.Directors;
 import com.projectnemesis.hunt.Spots;
 import com.projectnemesis.networking.ModNetwork;
 import com.projectnemesis.squad.Duty;
@@ -64,6 +65,7 @@ public final class Rivals extends SavedData {
     private final List<Rival> rivals = new ArrayList<>();
     private final PortalMemory portals = new PortalMemory();
     private final Squads squads;
+    private final Directors directors = new Directors(this);
     /** Places for real players. */
     private final int places;
     private boolean everAppeared;
@@ -97,6 +99,11 @@ public final class Rivals extends SavedData {
     /** Teams, orders, treasures and games. */
     public Squads squads() {
         return this.squads;
+    }
+
+    /** Who is in director mode. */
+    public Directors directors() {
+        return this.directors;
     }
 
     public List<Rival> all() {
@@ -152,7 +159,18 @@ public final class Rivals extends SavedData {
      */
     @Nullable
     public NemesisPlayer summon(ServerLevel level, Vec3 place, @Nullable ServerPlayer by) {
-        Rival rival = this.waiting(Rival.State.AWAY);
+        return this.summon(level, place, by, this.waiting(Rival.State.AWAY));
+    }
+
+    /** One more, no matter who is dead at the moment and will come back by himself. */
+    @Nullable
+    public NemesisPlayer place(ServerLevel level, Vec3 place) {
+        return this.summon(level, place, null, null);
+    }
+
+    @Nullable
+    private NemesisPlayer summon(ServerLevel level, Vec3 place, @Nullable ServerPlayer by, @Nullable Rival first) {
+        Rival rival = first;
         if (rival == null) {
             if (this.active() >= NemesisConfig.MOST_AT_ONCE.get()) {
                 return null;
@@ -247,6 +265,17 @@ public final class Rivals extends SavedData {
         body.rival().fresh = true;
     }
 
+    /** Changes his body: how large, fast and strong he is. Everybody sees it at once. */
+    public void shape(Rival rival, Physique physique) {
+        rival.setPhysique(physique);
+        NemesisPlayer body = this.body(rival);
+        if (body != null) {
+            physique.apply(body);
+        }
+        ModNetwork.tellEveryone(this.server, rival);
+        this.setDirty();
+    }
+
     /** Shows everybody who is switched off. */
     public void showState() {
         for (Rival rival : this.rivals) {
@@ -325,6 +354,7 @@ public final class Rivals extends SavedData {
     public void tick() {
         this.makeRoom();
         this.squads.tick();
+        this.directors.tick(this.server);
         List<ServerPlayer> players = this.realPlayers();
         boolean active = !players.isEmpty() || NemesisConfig.PLAYS_ALONE.get();
         for (Rival rival : List.copyOf(this.rivals)) {
@@ -549,6 +579,7 @@ public final class Rivals extends SavedData {
 
     /** The server stops. */
     public void stop() {
+        this.directors.stop(this.server);
         this.squads.stop();
         if (this.dreamer != null) {
             this.dreamer.stop();

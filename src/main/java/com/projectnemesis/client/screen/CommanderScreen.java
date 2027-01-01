@@ -1,6 +1,7 @@
 package com.projectnemesis.client.screen;
 
 import com.projectnemesis.client.RivalSkins;
+import com.projectnemesis.client.director.DirectorClient;
 import com.projectnemesis.customization.Appearance;
 import com.projectnemesis.networking.CommandPacket;
 import com.projectnemesis.networking.CommandPacket.Action;
@@ -120,6 +121,9 @@ public class CommanderScreen extends Screen {
             minecraft.setScreen(screen);
         } else if (minecraft.screen instanceof CommanderScreen screen) {
             screen.update(packet.overview());
+        }
+        if (DirectorClient.isActive()) {
+            DirectorClient.learn(packet.overview());
         }
     }
 
@@ -335,7 +339,13 @@ public class CommanderScreen extends Screen {
 
     private void initNemesis() {
         this.list = this.addList(LIST_X, TOP, LIST_WIDTH, BOTTOM - TOP - 4, 24);
-        this.button("summon", LIST_X, BOTTOM, LIST_WIDTH, () -> send(Action.SUMMON, data())).active =
+        this.button("director", LIST_X + 72, BOTTOM, 70, () -> {
+            this.onClose();
+            if (!DirectorClient.isActive()) {
+                DirectorClient.toggle();
+            }
+        });
+        this.button("summon", LIST_X, BOTTOM, 70, () -> send(Action.SUMMON, data())).active =
                 this.all("Nemesis").stream().filter(entry -> !entry.getString("Activity").equals("GONE")).count() < this.overview.getInt("Most");
         CompoundTag one = this.selectedNemesis();
         if (one == null) {

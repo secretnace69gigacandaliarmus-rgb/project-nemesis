@@ -34,6 +34,7 @@ import net.minecraftforge.event.entity.ProjectileImpactEvent;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.living.LivingDropsEvent;
+import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.event.entity.living.LivingUseTotemEvent;
 import net.minecraftforge.event.entity.living.ShieldBlockEvent;
 import net.minecraftforge.event.entity.player.EntityItemPickupEvent;
@@ -111,6 +112,23 @@ public final class WorldEvents {
         if (event.getEntity() instanceof ServerPlayer player && !(player instanceof NemesisPlayer)) {
             ModNetwork.tellAbout(player);
             Squads.get(player.server).loggedIn(player);
+            Rivals.get(player.server).directors().loggedIn(player);
+        }
+    }
+
+    /** Happens before his file is written, so he is not a spectator forever. */
+    @SubscribeEvent
+    public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player && !(player instanceof NemesisPlayer)) {
+            Rivals.get(player.server).directors().loggedOut(player);
+        }
+    }
+
+    /** Somebody has made him stronger or weaker than other players. That counts for his sword, his arrows and everything else. */
+    @SubscribeEvent
+    public static void onHurt(LivingHurtEvent event) {
+        if (event.getSource().getEntity() instanceof NemesisPlayer nemesis && event.getEntity() != nemesis && nemesis.rival().physique().strength() != 1.0F) {
+            event.setAmount(event.getAmount() * nemesis.rival().physique().strength());
         }
     }
 

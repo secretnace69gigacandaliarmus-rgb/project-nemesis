@@ -7,6 +7,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -32,6 +34,7 @@ import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -208,6 +211,12 @@ public final class Backpack {
     public int heal() {
         this.refresh();
         return this.heal != NONE ? this.heal : this.food;
+    }
+
+    /** He has something that heals at once, and not only food. */
+    public boolean hasMedicine() {
+        this.refresh();
+        return this.heal != NONE;
     }
 
     public int food() {
@@ -438,7 +447,8 @@ public final class Backpack {
         double bestSpeed = digSpeed(ItemStack.EMPTY, state);
         for (int slot = 0; slot < CARRIED; slot++) {
             ItemStack stack = inventory.getItem(slot);
-            if (stack.isEmpty() || slot == this.sword) {
+            // The sword is too good for digging, but nothing else cuts a cobweb as fast
+            if (stack.isEmpty() || slot == this.sword && !state.is(Blocks.COBWEB)) {
                 continue;
             }
             double speed = digSpeed(stack, state);
@@ -514,7 +524,7 @@ public final class Backpack {
             }
         }
         ItemStack other = this.player.getOffhandItem();
-        if (!isShield(other)) {
+        if (!isShield(other) && !(other.is(Items.TOTEM_OF_UNDYING) && this.inDanger())) {
             for (int i = 0; i < CARRIED; i++) {
                 ItemStack stack = inventory.getItem(i);
                 if (isShield(stack) || other.isEmpty() && stack.is(Items.TOTEM_OF_UNDYING)) {
@@ -526,6 +536,32 @@ public final class Backpack {
             }
         }
         return false;
+    }
+
+    /** The next blows could be the last ones. */
+    private boolean inDanger() {
+        return this.player.getHealth() + this.player.getAbsorptionAmount() <= Mth.clamp(this.player.getMaxHealth() * 0.4F, 8.0F, 40.0F);
+    }
+
+    /** When it gets dangerous, a totem is worth more than the shield. */
+    public void holdTotem() {
+        ItemStack other = this.player.getOffhandItem();
+        if (!this.inDanger() || other.is(Items.TOTEM_OF_UNDYING)) {
+            return;
+        }
+        Inventory inventory = this.player.getInventory();
+        for (int i = 0; i < CARRIED; i++) {
+            ItemStack stack = inventory.getItem(i);
+            if (stack.is(Items.TOTEM_OF_UNDYING)) {
+                if (this.player.isUsingItem() && this.player.getUsedItemHand() == InteractionHand.OFF_HAND) {
+                    this.player.stopUsingItem();
+                }
+                inventory.setItem(i, other);
+                this.player.setItemSlot(EquipmentSlot.OFFHAND, stack);
+                this.forget();
+                return;
+            }
+        }
     }
 
     /** Whether he would pick this up. He takes what helps him and leaves the rest where it lies. */
@@ -560,7 +596,7 @@ public final class Backpack {
         if (Firearms.get().isAmmo(stack)) {
             return this.gun != NONE && this.bullets < this.kit.gun.magazine * 8 && Firearms.get().isAmmoFor(inventory.getItem(this.gun), stack);
         }
-        if (stack.is(Items.TOTEM_OF_UNDYING) || stack.is(Items.ENDER_PEARL) || healing(stack) > 0.0) {
+        if (stack.is(Items.TOTEM_OF_UNDYING) || stack.is(Items.ENDER_PEARL) || stack.getItem() instanceof PotionItem && !PotionUtils.getMobEffects(stack).isEmpty() || healing(stack) > 0.0) {
             return true;
         }
         if (eating(stack) >= 2.0) {

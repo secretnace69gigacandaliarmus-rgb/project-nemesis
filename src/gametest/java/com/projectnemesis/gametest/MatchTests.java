@@ -21,6 +21,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -144,6 +145,28 @@ public final class MatchTests {
             arena.check(!thief.isAlive(), "The thief is still alive, " + SquadTests.state(thief) + ", " + good.stream().map(SquadTests::state).toList());
             arena.check(complete(arena, treasure), "The treasure is not where it belongs: " + treasure.state());
             arena.check(good.stream().anyMatch(LivingEntity::isAlive), "He has killed the guards");
+        });
+    }
+
+    /** Guards break nothing, also not the roof they stand on. If there is no other way down they jump, even if it hurts a little. */
+    @GameTest(template = Arena.TEMPLATE, batch = "down_from_a_roof", timeoutTicks = 500)
+    public static void aGuardJumpsDownFromARoof(GameTestHelper helper) {
+        Arena arena = Arena.enter(helper);
+        arena.player(2, 2, GameType.CREATIVE);
+        Squads squads = SquadTests.squads(arena);
+        Squad guards = squads.create();
+        int roof = Arena.FLOOR + 6;
+        arena.fill(Blocks.STONE_BRICKS, 5, Arena.FLOOR, 5, 9, roof - 1, 9);
+        NemesisPlayer guard = arena.nemesis(arena.at(7.5, roof, 7.5), SWORD, new ItemStack(Items.IRON_PICKAXE));
+        squads.join(guard.rival(), guards);
+        chest(arena, 18, 12, guards);
+        squads.command(Group.of(guards), Order.of(Duty.PROTECT));
+        helper.succeedWhen(() -> {
+            arena.check(guard.onGround() && guard.getY() < arena.at(0, Arena.FLOOR, 0).y + 1.0, "He is still up there, " + SquadTests.state(guard) + " at " + guard.position().subtract(arena.at(0, 0)));
+            arena.check(guard.isAlive() && guard.getHealth() > 14.0F, "It has hurt him too much, " + SquadTests.state(guard));
+            for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(5, Arena.FLOOR, 5), new BlockPos(9, roof - 1, 9))) {
+                arena.check(helper.getBlockState(pos).is(Blocks.STONE_BRICKS), "He has broken the house");
+            }
         });
     }
 
@@ -343,6 +366,46 @@ public final class MatchTests {
         });
     }
 
+    /** One of them becomes a giant. All the others stand together against him, whatever team they belong to, and so does a player. */
+    @GameTest(template = Arena.TEMPLATE, batch = "game_boss", timeoutTicks = 6000)
+    public static void everybodyFightsAgainstTheBoss(GameTestHelper helper) {
+        Arena arena = Arena.enter(helper);
+        ServerPlayer hero = arena.player(3, 3, GameType.SURVIVAL);
+        Arena.toughen(hero);
+        NemesisPlayer boss = arena.nemesis(12, 19, new ItemStack(Items.IRON_SWORD));
+        List<NemesisPlayer> others = List.of(arena.nemesis(6, 5, Duels.IRON), arena.nemesis(12, 5, Duels.IRON), arena.nemesis(18, 5, Duels.IRON));
+        Squads squads = SquadTests.squads(arena);
+        Squad red = squads.create();
+        // One of them is in the same team as the boss. In this game that does not count.
+        squads.join(boss.rival(), red);
+        squads.join(others.get(0).rival(), red);
+        start(arena, new Match.Rules(Match.Mode.BOSS, 5, 0, false, Group.of(boss.rival()), "", false));
+        Match match = squads.match();
+        arena.check(boss.rival().id().equals(match.boss()) && boss.getMaxHealth() > 150.0F && boss.getBbHeight() > 3.0F && boss.getHealth() == boss.getMaxHealth(),
+                "He is no giant: " + boss.getMaxHealth() + ", " + boss.getBbHeight());
+        arena.check(boss.rival().ownPhysique().isNormal(), "He would stay a giant");
+        SquadTests.Damage damage = new SquadTests.Damage();
+        boolean[] together = {false};
+        helper.onEachTick(() -> {
+            if (squads.match() != null && match.started()) {
+                together[0] |= others.stream().filter(body -> body.nemesisBrain().target() == boss).count() >= 2;
+                arena.check(boss.nemesisBrain().target() == null || others.contains(boss.nemesisBrain().target()) || boss.nemesisBrain().target() == hero, "He fights against somebody else");
+            }
+        });
+        helper.succeedWhen(() -> {
+            arena.check(squads.match() == null, "It is not over yet: " + SquadTests.state(boss) + ", " + others.stream().map(SquadTests::state).toList());
+            arena.check(together[0], "They have not fought against him together");
+            for (NemesisPlayer body : others) {
+                arena.check(others.stream().allMatch(other -> damage.by(body, other) == 0.0F), "They have hurt each other");
+            }
+            arena.check(damage.by(others.get(0), boss) > 0.0F, "The one from his own team has spared him");
+            arena.check(damage.by(boss, hero) == 0.0F, "He has attacked a player who does not take part");
+            arena.check(!boss.isAlive() || boss.getMaxHealth() == 20.0F && boss.getBbHeight() == 1.8F, "He is still a giant");
+            arena.check(!boss.isAlive() || others.stream().noneMatch(LivingEntity::isAlive), "Nobody has won");
+            ProjectNemesis.LOGGER.info("[Measured] Boss fight over after {} seconds, the boss {}", helper.getTick() / 20, boss.isAlive() ? "has won" : "has lost");
+        });
+    }
+
     @GameTest(template = Arena.TEMPLATE, batch = "game_problems")
     public static void aGameThatMakesNoSenseIsRefused(GameTestHelper helper) {
         Arena arena = Arena.enter(helper);
@@ -354,7 +417,12 @@ public final class MatchTests {
         arena.check(Match.start(squads, new Match.Rules(Match.Mode.SURVIVAL, 5, 0, false, Group.ALL, "no_such_mod:no_such_mob", false), null) != null, "There is no such mob");
         arena.check(squads.match() == null, "Something has started");
         start(arena, new Match.Rules(Match.Mode.SURVIVAL, 5, 0, false, Group.ALL, "minecraft:zombie", false));
+        Mob late = arena.spawn(EntityType.ZOMBIE, 12, 12);
+        arena.check(squads.mayBeThere(late), "An ordinary zombie may not stay");
+        late.addTag("projectnemesis_wave");
+        arena.check(squads.mayBeThere(late), "It belongs to this game");
         squads.stopMatch();
+        arena.check(late.isRemoved() && !squads.mayBeThere(late), "A monster of a game stays after its end");
         helper.succeed();
     }
 }

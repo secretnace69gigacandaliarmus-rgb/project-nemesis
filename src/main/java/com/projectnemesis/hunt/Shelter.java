@@ -17,9 +17,16 @@ import javax.annotation.Nullable;
  * wave or a tornado of another mod. He digs down, closes the hole above his head, waits, and comes out again.
  */
 public final class Shelter {
-    private static final int DEPTH = 8;
+    private static final int DEPTH = 12;
+    /** What falls from the sky makes craters, and the ground above him gets thinner with every one of them. */
+    private static final int DEPTH_BELOW_CRATERS = 18;
     /** Less than this helps nobody. */
     private static final int MIN_DEPTH = 5;
+    /** So much further down if something reaches him in his hole, and where it is enough. */
+    private static final int DEEPER = 6;
+    private static final int DEEPEST = 30;
+    /** Into a deeper cave he does not jump. */
+    private static final int MAX_DROP = 4;
     /** Falling down one block and looking at the next one. */
     private static final double TICKS_PER_BLOCK = 7.0;
 
@@ -32,35 +39,61 @@ public final class Shelter {
         this.bottom = bottom;
     }
 
-    /** Looks at the ground below his feet. Null if it is too hard or too wet, or if he would not be done in time. */
+    /**
+     * Looks at the ground below his feet.
+     *
+     * @param time    ticks until he has to be done. If there is not enough time for a deep hole, it gets less deep.
+     * @param craters whatever it is, it comes from above and breaks the ground
+     * @return null if the ground is too hard or too wet, or if there is no time at all
+     */
     @Nullable
-    static Shelter below(NemesisPlayer body, double time) {
+    static Shelter below(NemesisPlayer body, double time, boolean craters) {
         if (!NemesisConfig.DIGGING.get() || !body.onGround()) {
             return null;
         }
-        ServerLevel level = body.serverLevel();
         BlockPos top = Hunter.cell(body);
+        BlockPos bottom = bottom(body, top, MIN_DEPTH, craters ? DEPTH_BELOW_CRATERS : DEPTH, time);
+        return bottom == null ? null : new Shelter(top, bottom);
+    }
+
+    /** The same hole, but further down, because something has reached him in there. Null if the ground does not allow it or it has been enough. */
+    @Nullable
+    Shelter deeper(NemesisPlayer body) {
+        if (this.over || this.top.getY() - this.bottom.getY() > DEEPEST - DEEPER) {
+            return null;
+        }
+        BlockPos next = bottom(body, this.bottom, 2, DEEPER, Double.MAX_VALUE);
+        return next == null ? null : new Shelter(this.top, next);
+    }
+
+    /** As deep as he can get straight down from here, at least and at most so many blocks. */
+    @Nullable
+    private static BlockPos bottom(NemesisPlayer body, BlockPos from, int least, int most, double time) {
+        ServerLevel level = body.serverLevel();
         var treasures = Squads.get(body.server).treasures().places(level);
         BlockPos deepest = null;
         double ticks = 0.0;
-        for (int down = 1; down <= DEPTH; down++) {
-            BlockPos pos = top.below(down);
+        int drop = 0;
+        for (int down = 1; down <= most; down++) {
+            BlockPos pos = from.below(down);
             BlockState state = level.getBlockState(pos);
             if (level.isOutsideBuildHeight(pos) || wet(level, pos) || state.hasBlockEntity() || treasures.contains(pos)) {
                 break;
             }
-            double dig = state.getCollisionShape(level, pos).isEmpty() ? 0.0 : body.hands().backpack().digTicks(state, state.getDestroySpeed(level, pos));
+            boolean free = state.getCollisionShape(level, pos).isEmpty();
+            double dig = free ? 0.0 : body.hands().backpack().digTicks(state, state.getDestroySpeed(level, pos));
             ticks += dig + TICKS_PER_BLOCK;
-            if (dig < 0.0 || ticks > time) {
+            drop = free ? drop + 1 : 0;
+            if (dig < 0.0 || ticks > time || drop > MAX_DROP) {
                 break;
             }
             BlockPos floor = pos.below();
             boolean stands = !level.getBlockState(floor).getCollisionShape(level, floor).isEmpty() && !Surveyor.hurts(level.getBlockState(floor));
-            if (down >= MIN_DEPTH && stands) {
+            if (down >= least && stands) {
                 deepest = pos;
             }
         }
-        return deepest == null ? null : new Shelter(top, deepest);
+        return deepest;
     }
 
     private static boolean wet(ServerLevel level, BlockPos pos) {
@@ -115,10 +148,10 @@ public final class Shelter {
      * @return whether it is closed
      */
     public static boolean close(NemesisPlayer body) {
-        BlockPos lid = Hunter.cell(body).above(2);
-        if (closed(body, lid)) {
+        if (isClosed(body)) {
             return true;
         }
+        BlockPos lid = Hunter.cell(body).above(2);
         for (Direction side : Direction.Plane.HORIZONTAL) {
             BlockPos wall = lid.relative(side);
             if (body.level().getBlockState(wall).isFaceSturdy(body.level(), wall, side.getOpposite())) {
@@ -126,10 +159,12 @@ public final class Shelter {
                 break;
             }
         }
-        return closed(body, lid);
+        return isClosed(body);
     }
 
-    private static boolean closed(NemesisPlayer body, BlockPos lid) {
+    /** Something solid is above his head. */
+    static boolean isClosed(NemesisPlayer body) {
+        BlockPos lid = Hunter.cell(body).above(2);
         return !body.level().getBlockState(lid).getCollisionShape(body.level(), lid).isEmpty();
     }
 }

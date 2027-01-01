@@ -18,10 +18,27 @@ public final class Legs {
     private static final int[] FORWARD_KEY = {1, 1, 0, -1, -1, -1, 0, 1};
     private static final int[] LEFT_KEY = {0, 1, 1, 1, 0, -1, -1, -1};
 
+    // The keys as single bits, for whoever looks over his shoulder
+    public static final int FORWARD = 1;
+    public static final int LEFT = 2;
+    public static final int BACK = 4;
+    public static final int RIGHT = 8;
+    public static final int JUMP = 16;
+    public static final int SPRINT = 32;
+    public static final int SNEAK = 64;
+    public static final int ATTACK = 128;
+    public static final int USE = 256;
+
     private final ServerPlayer player;
+    private int keys;
 
     public Legs(ServerPlayer player) {
         this.player = player;
+    }
+
+    /** The movement keys he presses at the moment. */
+    public int keys() {
+        return this.keys;
     }
 
     public void stand() {
@@ -31,6 +48,8 @@ public final class Legs {
     /** Presses the keys for this tick. */
     public void press(int forward, int left, boolean jump, boolean sprint, boolean sneak) {
         ServerPlayer p = this.player;
+        this.keys = (forward > 0 ? FORWARD : 0) | (forward < 0 ? BACK : 0) | (left > 0 ? LEFT : 0) | (left < 0 ? RIGHT : 0) | (jump ? JUMP : 0)
+                | (sprint && forward > 0 ? SPRINT : 0) | (sneak ? SNEAK : 0);
         float factor = KEY;
         if (sneak && !p.getAbilities().flying) {
             factor *= Mth.clamp(0.3F + EnchantmentHelper.getSneakingSpeedBonus(p), 0.0F, 1.0F);

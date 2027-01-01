@@ -3,9 +3,11 @@ package com.projectnemesis;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.projectnemesis.hunt.Hunter;
+import com.projectnemesis.squad.Captain;
 import com.projectnemesis.squad.Duty;
 import com.projectnemesis.squad.Loadout;
 import com.projectnemesis.squad.Match;
+import com.projectnemesis.squad.Route;
 import com.projectnemesis.squad.Squad;
 import org.junit.jupiter.api.Test;
 
@@ -78,6 +80,29 @@ class ResourcesTest {
         collect(Pattern.compile("(?<![.\\w])text\\(\"([a-z_.]*[a-z_])\""), code, prefix, "", known, missing);
         collect(Pattern.compile("this\\.button\\(\"([a-z_]+)\""), code, prefix, "", known, missing);
         collect(Pattern.compile("(?:this\\.button|tip)\\(\"([a-z_]+)\""), code, prefix, ".tooltip", known, missing);
+        assertTrue(missing.isEmpty(), "Missing texts: " + missing);
+    }
+
+    @Test
+    void theDirectorModeAndTheKitsHaveAllTheirTexts() throws IOException {
+        Set<String> known = json("lang/en_us.json").keySet();
+        TreeSet<String> missing = new TreeSet<>();
+        for (String[] screen : new String[][]{{"director/DirectorScreen", "director."}, {"screen/KitScreen", "kit."}}) {
+            String code = Files.readString(SOURCES.resolve("com/projectnemesis/client/" + screen[0] + ".java"));
+            String prefix = "gui.projectnemesis." + screen[1];
+            collect(Pattern.compile("(?<![.\\w])text\\(\"([a-z_.]*[a-z_])\""), code, prefix, "", known, missing);
+            collect(Pattern.compile("this\\.(?:press|bodySlider|button)\\([^\"()]*(?:\\([^\"()]*\\)[^\"()]*)*\"([a-z_]+)\", *(?:\\(\\)|\\(about|this::|DirectorClient|TOP|BELT|width)"), code, prefix, "", known, missing);
+        }
+        for (String name : new String[]{"select", "selected", "place", "route", "treasure", "base", "watching", "flying", "pending"}) {
+            missing.add("gui.projectnemesis.director.help." + name);
+        }
+        for (Captain.Role role : Captain.Role.values()) {
+            missing.add("role.projectnemesis." + role.name().toLowerCase(Locale.ROOT));
+        }
+        for (Route.End end : Route.End.values()) {
+            missing.add(end.key());
+        }
+        missing.removeAll(known);
         assertTrue(missing.isEmpty(), "Missing texts: " + missing);
     }
 

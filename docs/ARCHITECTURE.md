@@ -5,7 +5,8 @@ How Project Nemesis is built, and why. The short version for players is in the [
 ## Rules
 
 1. **He is a player.** `NemesisPlayer` extends `ServerPlayer` and joins through the player list, only without a computer
-   behind it. Size, speed, health, hunger, reach, sounds, armor and damage are not copied, they are the real thing.
+   behind it. Size, speed, health, hunger, reach, sounds, armor and damage are not copied, they are the real thing. Only if somebody
+   wants it he gets another body (`Physique`), and everybody can see that.
 2. **He can only press keys.** The brain decides, but its decisions go through `Legs` (movement keys, mouse) and `Hands`
    (mouse buttons, hotbar). There is no way to move faster, hit farther or eat quicker than a player.
 3. **He knows where his prey is, and nothing else for free.** He always knows the position of the player he hunts. Everything
@@ -46,8 +47,10 @@ flowchart LR
 | `brain.plan` | how to start a fight, character |
 | `brain.sense` | reads the world for the brain |
 | `hunt` | path search, walking, digging, building, travelling between dimensions |
-| `rival` | who exists, dying and coming back, starter gear |
-| `squad` | teams, orders, treasures, games, and what an order means at this moment |
+| `rival` | who exists, dying and coming back, starter gear, what is special about his body |
+| `squad` | teams, orders, treasures, games, drawn paths, and what an order means at this moment |
+| `kit` | starter kits, saved on the computer and not in the world |
+| `director`, `client.director` | director mode: who is in it, what he sees, and the menu around the world |
 | `customization`, `client`, `networking` | editor, commander, skins, brain page |
 | `compat` | guns of another mod, hints from other mods about their mobs |
 | `commands`, `config`, `registry`, `events` | what the names say |
@@ -140,6 +143,14 @@ moments of another one, because they already know how they think.
 What he has learned decides **how** he fights. **How well** his body obeys is experience (`Skill`): from level 1 to 20 his reaction
 time, his turning speed and the steadiness of his hand improve, and they end where a very good human ends.
 
+### What is not learned
+
+The network knows nothing about potions, pearls and totems. `Tricks` uses them by fixed rules, the same ones every player knows: drink
+what makes you stronger before somebody is close, throw what harms while you run at him, a pearl for somebody on a tower or somebody who
+runs away, a totem into the hand when the next blows could be the last ones. What a potion does is read from the potion, so those of
+other mods work as well, and for the undead harm and healing are the other way around. The throw is calculated: the speed of both, the
+time until it gets there, and whether something is in the way. While he is busy with it the network has a break.
+
 ## Fair reach
 
 A client shows other players about three ticks late. A hit at exactly 3 blocks would therefore look like 3.5 blocks to the
@@ -149,7 +160,8 @@ player who gets hit. `Hands.mayHit` asks for all of this before every hit:
 - at most 3 blocks from where the other player still **sees** him (`Watcher.seenDistance`)
 - the target is in his crosshair, and no block is in between
 
-Knockback, pauses between hits, sprinting and hunger follow the normal rules, because he is a normal player.
+Knockback, pauses between hits, sprinting and hunger follow the normal rules, because he is a normal player. Only a giant reaches
+further, by three blocks for every time he is larger than a player.
 
 ## Teams, orders and games
 
@@ -163,14 +175,20 @@ Knockback, pauses between hits, sprinting and hunger follow the normal rules, be
   for other mods.
 - **One target for all**: `Focus` spreads them over several enemies and lets them deal with one strong enemy together. The senses
   tell the network where friends are, whom they fight, and whether one of them stands in the line of fire.
+- `Captain` makes the plan of a team when it is about treasures: who defends, attacks, carries, escorts the carrier, cuts off a thief,
+  gets the own treasure back or picks up one that lies around. It counts who is alive on both sides, so a team that is ahead attacks with
+  more of them, and sends attackers from the side and together. `Mission` carries the part of each of them out.
+- `Route` is a path somebody has drawn. It comes before every order and every game. On the way he only fights whoever attacks him or stands
+  in front of him.
 - `Treasures` keeps the block and its content while it is carried around. Every way to lose it (death, logging out, explosions, pistons,
   the end of the session) ends with the block at its place.
-- `Match` is a game: countdown, points, clock, waves of monsters (`Waves`), ranking.
+- `Match` is a game: countdown, points, clock, waves of monsters (`Waves`), ranking. In a boss fight it also says who belongs together,
+  whatever the teams are, and lends the boss another body, which is never saved.
 - **Off** (`Squads.wake`) stops the brain before it thinks. The body stays in the game and is invulnerable, because it could not
   defend itself.
 
 Whoever strolls, waits or guards breaks nothing on his way. The path search then treats every wall as if it could not be broken
-(`Navigator.walkTo`), and builds only if there is no other way.
+(`Navigator.walkTo`), and builds only if there is no other way. From a roof without stairs he jumps, up to eight blocks if he is healthy.
 
 ### Survival
 
@@ -187,13 +205,31 @@ Whoever strolls, waits or guards breaks nothing on his way. The path search then
 He rates 48 places around him, together with the way there, and runs to the best one. If there is none and somebody is right behind him,
 he turns around and fights.
 
-If something huge is too fast for him to leave its lane in time, or if things fall from the sky, he hides in the ground (`Shelter`): eight
-blocks down, a block above his head, and up again when nothing dangerous is left. A hole that turns out to be a bad idea is given up at
-once.
+If something huge is too fast for him to leave its lane in time, or if things fall from the sky, he hides in the ground (`Shelter`): twelve
+blocks down, eighteen if it makes craters, a block above his head, and up again when nothing dangerous is left. If something reaches him in
+there, he digs deeper, and while he waits he eats and heals himself. A hole that turns out to be a bad idea, because water or fire comes
+in, is given up at once.
 
 Running only helps against somebody who is slower. So he remembers how fast each kind of monster has come at him, and stands his ground
 against those who are as fast as he is, unless they are far too many. If the first of them is well ahead of the others, he turns around
 and fights that one.
+
+## Director mode
+
+- `Directors` knows who is in it. He becomes a spectator. What he was before, game mode and place, is written into his own player data, so he
+  gets it back even if the game crashes in between.
+- Five times per second he gets a `DirectorStatePacket`: for everybody a `Sighting` (place, health, what he does, where he is going, his
+  planned way, his drawn path) and all treasures and bases. Teams, orders, kits and everything else come with the same `Overview` that
+  the commander uses.
+- **Their point of view** is the spectator camera of Minecraft, plus what the game leaves out: his hand is drawn by the game's own
+  renderer (`HisView`), and a `WatchPacket` every tick tells hotbar, health, hunger, air, his target and the keys he presses.
+- **The menu around the world** (`DirectorScreen`) does not draw anything into the world. `WorldView` remembers how the world was drawn in this
+  frame and projects places onto the screen, and back again for the mouse. So lines, names and boxes are never hidden by a wall, and no
+  shader mod can disturb them.
+- Everything he does goes through `DirectorPacket` or `CommandPacket` and is checked on the server.
+
+`Physique` changes his body: health, size, speed and strength are ordinary attributes and the ordinary size of an entity, so
+hitboxes, the path of an arrow and other mods all see the same. Clients learn his size with his skin.
 
 ## Guns
 
@@ -217,8 +253,21 @@ and Classics Zero:
   of slowing down the server.
 - `Patience` notices when he does not get any closer. Then he searches longer, then he also digs far away from his prey, and at last
   he gives up on this place and tries another one.
+- `Terrain` knows how high every block really is, in sixteenths: slabs, carpets, snow, stairs, paths, beds. Whether he can jump somewhere,
+  whether his head fits below a ceiling and where his feet are depends on that. Whoever builds or digs through a slab or a carpet
+  has to take it away first. Cobwebs and powder snow count as walls. Trapdoors are opened by hand.
 - `Navigator` walks the path: sprinting, jumping, leaping over gaps, climbing, doors, digging with the right tool. In deep water he
   swims with the sprint key like a player and comes up to breathe.
+- Beside a ladder, an open door or an open trapdoor there are only two tenths of a block more room than a player needs, so there he aims
+  for the middle of what is left. An open trapdoor right above a ladder is climbed through, like in the game.
+- He counts how long he has been at the same place, and not how old his plan is: whoever hunts somebody who runs around makes a new plan
+  twice per second, and every one of them looks fresh. What did not work twice he avoids for 40 seconds, unless there is no other way.
+- `Chase` knows the oldest trick of all: somebody runs around a tree, and both are equally fast. It looks at the last six seconds, and if that
+  was a circle around something he waits for the other one, or turns back and meets him on the other side. Dancing around each other in an
+  open field is an ordinary fight, that is a matter for the network.
+- If two of them want to go through the same door and push each other against its frame, one of them takes a step back.
+- `Hunter.watch` is the last resort: whoever wants to get somewhere but has not moved for eight seconds takes a few steps to the side, after
+  twenty seconds also a bodyguard may dig, and after 35 seconds he is put on the next free spot.
 - `Traveler` follows into other dimensions. He uses the portal the player used, looks for one nearby, and if there is none for
   45 seconds he finds his own way.
 - `Strategist` chooses how to begin: charge, ambush, snipe or stalk. It remembers how each of them went against this player.
@@ -239,7 +288,8 @@ Files carry a version and a checksum and are replaced in one step, so a crash ca
 reported in the log and replaced by his instinct. A damaged entry in a list is skipped, the others stay. The limits are in the
 settings (32 players, 48 kinds of mobs).
 
-Who exists, who is dead, all teams, orders and treasures are in `data/projectnemesis_rivals.dat`. The template for new ones is in
+Who exists, who is dead, all teams, orders, paths, bodies and treasures are in `data/projectnemesis_rivals.dat`. Starter kits are in
+`config/projectnemesis/kits`, one file each. The template for new ones is in
 `data/projectnemesis_starter.dat`.
 
 Version 1.0 wrote version 1 of these files. Profiles, habits and recorded moments are taken over. What he had practiced does not fit into
@@ -288,5 +338,7 @@ everywhere, also in the player list. Links to private networks are refused.
 | Guns | `tools/gun-test.sh <jars>` | the finished jar with the real gun mod on a real Forge server: every gun, targets, team battles, a horde |
 | Client | `./gradlew runPhotoClient` | plays against him, measures his reach on the screen, clicks through the editor and the commander |
 | Measuring | `./gradlew runGameTestServer -Pmeasure` | not a test: repeats fights between equals, fleeing and a crowd, and writes down how long everything takes |
+| Floors | `./gradlew runGameTestServer -Psuite=floors` | hunting, following, fighting, climbing and digging on 36 kinds of floors, and in houses with stairs, ladders and trapdoors. Everything that leaves room for luck runs several times |
+| Treasure games | `./gradlew runGameTestServer -Psuite=war` | not a test: 18 games with 1 to 5 on each side, who did what, how long somebody was stuck |
 
-GitHub runs all of them for every push. Screenshots and the jar end up on the branch `test-results`.
+GitHub runs all of them for every push, except the measuring and the treasure games. Screenshots and the jar end up on the branch `test-results`.

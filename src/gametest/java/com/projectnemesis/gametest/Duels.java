@@ -127,7 +127,7 @@ final class Duels {
         this.arena.equip(this.nemesis, this.gear);
         this.nemesis.setHealth(20.0F);
         this.nemesis.removeAllEffects();
-        this.nemesis.getFoodData().setFoodLevel(20);
+        Arena.feed(this.nemesis);
         this.puppet.fight(this.nemesis);
         this.clock = 0;
     }

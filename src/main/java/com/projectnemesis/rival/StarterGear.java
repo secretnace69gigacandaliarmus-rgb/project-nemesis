@@ -6,8 +6,10 @@ import com.projectnemesis.brain.memory.Habit;
 import com.projectnemesis.brain.memory.PlayerProfile;
 import com.projectnemesis.compat.Firearms;
 import com.projectnemesis.config.NemesisConfig;
+import com.projectnemesis.kit.GearKit;
+import com.projectnemesis.kit.Kits;
+import com.projectnemesis.squad.GearChoice;
 import com.projectnemesis.squad.Loadout;
-import com.projectnemesis.squad.Squads;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -27,6 +29,9 @@ import net.minecraft.world.level.ItemLike;
 import net.minecraftforge.common.ToolActions;
 
 import javax.annotation.Nullable;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.function.Predicate;
 
 /**
@@ -72,19 +77,23 @@ public final class StarterGear {
         body.hands().backpack().dress();
     }
 
-    /** What his team has agreed on, what is set in his editor, or the same as the other one has. */
+    /** What was chosen for him or his team, what is set in his editor, or the same as the other one has. */
     private static ListTag wanted(NemesisPlayer body, Rival rival, @Nullable ServerPlayer model) {
-        Squads squads = Rivals.get(body.server).squads();
-        Loadout loadout = squads.loadoutOf(rival);
-        ListTag theirs = squads.gearOf(rival);
-        if (loadout == Loadout.LIKE_ME && theirs != null) {
-            return theirs;
-        }
-        return switch (loadout) {
-            case IRON, DIAMOND, NETHERITE -> armed(body, loadout);
-            case GUNS -> withGun(body, rival);
-            default -> rival.gear() != null ? rival.gear() : matching(body, rival, model);
+        GearChoice choice = Rivals.get(body.server).squads().gearOf(rival);
+        ListTag things = switch (choice.loadout()) {
+            case KIT, LIKE_ME -> choice.things();
+            case RANDOM -> anyKit(rival);
+            case IRON, DIAMOND, NETHERITE -> armed(body, choice.loadout());
+            case OWN -> null;
         };
+        return things != null ? things : rival.gear() != null ? rival.gear() : matching(body, rival, model);
+    }
+
+    /** It depends on him and on how often he has died, so it stays the same in between. */
+    @Nullable
+    private static ListTag anyKit(Rival rival) {
+        List<GearKit> kits = List.copyOf(Kits.get().all());
+        return kits.isEmpty() ? null : kits.get(RandomSource.create(rival.id().getLeastSignificantBits() * 31L + rival.deaths() * 7919L).nextInt(kits.size())).items();
     }
 
     /** From the numbers Minecraft uses in files (armor from 100, second hand 150) to the position in the inventory. */
@@ -94,6 +103,45 @@ public final class StarterGear {
 
     private static int saved(int index) {
         return index == OFFHAND_SLOT ? 150 : index >= ARMOR_SLOT ? 100 + index - ARMOR_SLOT : index;
+    }
+
+    /** Everything he has is replaced by this, at once. */
+    public static void replace(NemesisPlayer body, ListTag things) {
+        Inventory inventory = body.getInventory();
+        body.stopUsingItem();
+        inventory.clearContent();
+        for (Tag entry : things) {
+            CompoundTag tag = (CompoundTag) entry;
+            ItemStack stack = ItemStack.of(tag.copy());
+            int slot = index(tag.getByte("Slot") & 255);
+            if (!stack.isEmpty() && slot >= 0 && slot < inventory.getContainerSize()) {
+                mark(stack);
+                inventory.setItem(slot, stack);
+            }
+        }
+        body.rival().fresh = false;
+        body.hands().backpack().forget();
+    }
+
+    /** What a client has sent, without anything that cannot be: wrong places, things that do not exist, a thousand swords in one slot. */
+    public static ListTag check(ListTag things) {
+        ListTag good = new ListTag();
+        Set<Integer> taken = new HashSet<>();
+        for (Tag entry : things) {
+            if (!(entry instanceof CompoundTag tag)) {
+                continue;
+            }
+            int saved = tag.getByte("Slot") & 255;
+            boolean place = saved < ARMOR_SLOT || saved >= 100 && saved < 104 || saved == 150;
+            ItemStack stack = ItemStack.of(tag.copy());
+            if (place && !stack.isEmpty() && taken.add(saved)) {
+                stack.setCount(Math.min(stack.getCount(), saved >= 100 && saved < 104 ? 1 : stack.getMaxStackSize()));
+                CompoundTag clean = unmark(stack).save(new CompoundTag());
+                clean.putByte("Slot", (byte) saved);
+                good.add(clean);
+            }
+        }
+        return good;
     }
 
     // ------------------------------------------------------------------ Marks
@@ -262,21 +310,6 @@ public final class StarterGear {
         for (int i = 0; i < 4; i++) {
             gear.setItem(ARMOR_SLOT + 3 - i, new ItemStack(armor[i]));
         }
-    }
-
-    /** Without a gun mod they get a bow instead. The choice depends on him and on how often he has died, so it stays the same in between. */
-    private static ListTag withGun(NemesisPlayer body, Rival rival) {
-        ItemStack gun = Firearms.get().random(RandomSource.create(rival.id().getLeastSignificantBits() * 31L + rival.deaths() * 7919L));
-        if (gun.isEmpty()) {
-            return armed(body, Loadout.IRON);
-        }
-        Inventory gear = new Inventory(body);
-        wear(gear, new Item[]{Items.IRON_HELMET, Items.IRON_CHESTPLATE, Items.IRON_LEGGINGS, Items.IRON_BOOTS});
-        addGun(gear, gun, 0);
-        gear.setItem(1, new ItemStack(Items.IRON_SWORD));
-        gear.setItem(3, new ItemStack(Items.GOLDEN_APPLE, 3));
-        addProvisions(gear, 5);
-        return capture(gear);
     }
 
     /** An axe is the answer to a shield, so he brings one if he remembers that this player blocks a lot. */

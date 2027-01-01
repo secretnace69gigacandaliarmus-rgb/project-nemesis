@@ -2,6 +2,7 @@ package com.projectnemesis.squad;
 
 import com.projectnemesis.ProjectNemesis;
 import com.projectnemesis.body.NemesisPlayer;
+import com.projectnemesis.kit.GearKit;
 import com.projectnemesis.rival.Rival;
 import com.projectnemesis.rival.Rivals;
 import net.minecraft.ChatFormatting;
@@ -27,6 +28,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
 
 /**
  * Teams and orders of all Nemesis in a world: who belongs together, who does what, and who is switched off. Belongs to
@@ -41,11 +43,10 @@ public final class Squads {
     private final Rivals rivals;
     private final List<Squad> squads = new ArrayList<>();
     private final Treasures treasures;
+    private final Captain captain;
     /** For everybody without a team and without an order of his own. */
     private Order standing = Order.HUNT;
-    private Loadout loadout = Loadout.OWN;
-    @Nullable
-    private ListTag gear;
+    private GearChoice gear = GearChoice.OWN;
     /** Everybody is switched off, also those who come later. */
     private boolean paused;
     private int nextId = 1;
@@ -60,6 +61,7 @@ public final class Squads {
         this.server = server;
         this.rivals = rivals;
         this.treasures = new Treasures(server, this);
+        this.captain = new Captain(this);
     }
 
     public static Squads get(MinecraftServer server) {
@@ -76,6 +78,11 @@ public final class Squads {
 
     public Treasures treasures() {
         return this.treasures;
+    }
+
+    /** Hands out the work in games and orders that are about treasures. */
+    public Captain captain() {
+        return this.captain;
     }
 
     public void changed() {
@@ -133,7 +140,7 @@ public final class Squads {
         for (ChatFormatting color : Squad.COLORS) {
             if (!taken.contains(color)) {
                 Squad squad = new Squad(this.nextId++, color, this.standing);
-                squad.loadout(this.loadout, this.gear);
+                squad.gear(this.gear);
                 this.squads.add(squad);
                 this.changed();
                 return squad;
@@ -344,37 +351,46 @@ public final class Squads {
 
     // ------------------------------------------------------------------ Gear
 
-    public Loadout loadoutOf(Rival rival) {
+    /** What somebody brings along: what was chosen for him alone, otherwise what his team has. */
+    public GearChoice gearOf(Rival rival) {
         Squad squad = this.of(rival);
-        return squad == null ? this.loadout : squad.loadout();
+        return rival.choice() != null ? rival.choice() : squad == null ? this.gear : squad.gear();
     }
 
-    @Nullable
-    public ListTag gearOf(Rival rival) {
-        Squad squad = this.of(rival);
-        return squad == null ? this.gear : squad.gear();
+    /** What everybody without a team brings along. */
+    public GearChoice gear() {
+        return this.gear;
     }
 
-    public Loadout loadout() {
-        return this.loadout;
-    }
-
-    /** Chooses what a team brings along. Single Nemesis have their editor for that. */
-    public void equip(Group group, Loadout loadout, @Nullable ListTag gear) {
-        if (group.kind() == Group.Kind.ALL) {
-            this.loadout = loadout;
-            this.gear = gear;
-        }
-        for (Squad squad : this.squads) {
-            if (group.kind() == Group.Kind.ALL || group.kind() == Group.Kind.SQUAD && group.squad() == squad.id()) {
-                squad.loadout(loadout, gear);
-            }
+    /**
+     * Chooses what everybody, a team or a single one brings along, and gives it to those who are here.
+     *
+     * @param gear null for a single one who shall bring again what his team brings
+     */
+    public void equip(Group group, @Nullable GearChoice gear) {
+        if (gear == null) {
+            this.rivals.all().stream().filter(group::contains).forEach(rival -> rival.choose(null));
+        } else if (group.kind() == Group.Kind.ONE) {
+            this.rivals.all().stream().filter(group::contains).forEach(rival -> rival.choose(gear));
+        } else {
+            this.gear = group.kind() == Group.Kind.ALL ? gear : this.gear;
+            this.squads.stream().filter(squad -> group.kind() == Group.Kind.ALL || group.squad() == squad.id()).forEach(squad -> squad.gear(gear));
+            this.rivals.all().stream().filter(group::contains).forEach(rival -> rival.choose(null));
         }
         for (NemesisPlayer body : this.rivals.bodies()) {
             if (group.contains(body.rival())) {
                 this.rivals.equip(body);
             }
         }
+        this.changed();
+    }
+
+    /** Somebody has changed or renamed a kit. Whoever uses it keeps using it, and gets the new things the next time he comes. */
+    public void kitChanged(String before, GearKit now) {
+        UnaryOperator<GearChoice> change = gear -> gear.loadout() == Loadout.KIT && gear.kit().equalsIgnoreCase(before) ? GearChoice.of(now) : gear;
+        this.gear = change.apply(this.gear);
+        this.squads.forEach(squad -> squad.gear(change.apply(squad.gear())));
+        this.rivals.all().stream().filter(rival -> rival.choice() != null).forEach(rival -> rival.choose(change.apply(rival.choice())));
         this.changed();
     }
 
@@ -409,8 +425,9 @@ public final class Squads {
 
     // ------------------------------------------------------------------ Friends
 
-    public boolean everybodyForHimself() {
-        return this.match != null && this.match.everybodyForHimself();
+    /** A game is running in which the teams do not count. */
+    public boolean ignoresTeams() {
+        return this.match != null && this.match.ignoresTeams();
     }
 
     /** Whether somebody is on the same side as this Nemesis. Everybody else is not automatically an enemy. */
@@ -435,8 +452,9 @@ public final class Squads {
         if (a == b) {
             return true;
         }
-        if (this.everybodyForHimself()) {
-            return false;
+        Boolean together = this.match == null ? null : this.match.together(a.id(), b.id());
+        if (together != null) {
+            return together;
         }
         Order ofA = this.orderOf(a);
         Order ofB = this.orderOf(b);
@@ -447,9 +465,29 @@ public final class Squads {
             return false;
         }
         if (a.squad() == b.squad()) {
-            return a.squad() != 0 || ofA.duty() != Duty.BATTLE && ofB.duty() != Duty.BATTLE;
+            return a.squad() != 0 || ofA.duty() != Duty.BATTLE && ofB.duty() != Duty.BATTLE && !quarrel(ofA, ofB) && !quarrel(ofB, ofA);
         }
         return ofA.sameGoal(ofB);
+    }
+
+    /** One watches over what the other one wants to have. */
+    private static boolean quarrel(Order guard, Order thief) {
+        return guard.duty() == Duty.PROTECT && (thief.duty() == Duty.STEAL || thief.duty() == Duty.TREASURES)
+                && (guard.target() == null || thief.target() == null || guard.target().equals(thief.target()));
+    }
+
+    /**
+     * Whether somebody who is no friend is on another side as soon as it is about treasures: in a game everybody from another
+     * team, otherwise whoever has such an order as well, and players from other teams.
+     */
+    public boolean opposes(NemesisPlayer me, ServerPlayer other) {
+        if (this.match != null && this.match.takesPart(me.rival())) {
+            return this.match.plays(other.getUUID());
+        }
+        if (other instanceof NemesisPlayer nemesis) {
+            return this.orderOf(nemesis.rival()).duty().aboutTreasure();
+        }
+        return me.rival().squad() != 0 && this.ofPlayer(other.getUUID()) != null;
     }
 
     /** A bodyguard has no friends among those who go after the one he guards, not even in his own team. */
@@ -463,8 +501,9 @@ public final class Squads {
     }
 
     public boolean friends(Rival rival, UUID player) {
-        if (this.everybodyForHimself()) {
-            return false;
+        Boolean together = this.match == null ? null : this.match.together(rival.id(), player);
+        if (together != null) {
+            return together;
         }
         Order order = this.orderOf(rival);
         if (order.isAbout(player)) {
@@ -487,6 +526,11 @@ public final class Squads {
         this.match = match;
         match.begin();
         this.changed();
+    }
+
+    /** Whether somebody may be in the world whose land has just been loaded. Monsters of a game leave together with it. */
+    public boolean mayBeThere(Entity entity) {
+        return Match.mayBeThere(this.match, entity);
     }
 
     /** Ends the running game without a winner. */
@@ -546,7 +590,7 @@ public final class Squads {
                 team.setColor(squad.color());
                 team.setPlayerPrefix(Component.literal("\u25CF ").withStyle(squad.color()));
             }
-            boolean friendlyFire = this.everybodyForHimself();
+            boolean friendlyFire = this.ignoresTeams();
             if (team.isAllowFriendlyFire() != friendlyFire) {
                 team.setAllowFriendlyFire(friendlyFire);
             }
@@ -592,10 +636,7 @@ public final class Squads {
     public CompoundTag save() {
         CompoundTag tag = new CompoundTag();
         tag.put("Standing", this.standing.save());
-        tag.putString("Loadout", this.loadout.name());
-        if (this.gear != null) {
-            tag.put("Gear", this.gear);
-        }
+        this.gear.save(tag);
         tag.putBoolean("Paused", this.paused);
         tag.putInt("NextId", this.nextId);
         ListTag list = new ListTag();
@@ -610,8 +651,7 @@ public final class Squads {
             return;
         }
         this.standing = Order.load(tag.getCompound("Standing"));
-        this.loadout = Loadout.byName(tag.getString("Loadout"));
-        this.gear = tag.contains("Gear", Tag.TAG_LIST) ? tag.getList("Gear", Tag.TAG_COMPOUND) : null;
+        this.gear = GearChoice.load(tag);
         this.paused = tag.getBoolean("Paused");
         this.nextId = Math.max(1, tag.getInt("NextId"));
         for (Tag entry : tag.getList("Teams", Tag.TAG_COMPOUND)) {

@@ -18,7 +18,12 @@ cd run-server-test
 cp "$JAR" mods/
 echo "Installing Forge $FORGE"
 curl -fsSL --retry 3 -o installer.jar "https://maven.minecraftforge.net/net/minecraftforge/forge/$FORGE/forge-$FORGE-installer.jar"
-java -jar installer.jar --installServer > install.log 2>&1 || { tail -n 40 install.log; exit 1; }
+for try in 1 2 3; do
+    java -jar installer.jar --installServer > install.log 2>&1 && break
+    [ "$try" = 3 ] && { tail -n 40 install.log; exit 1; }
+    echo "A download was interrupted, trying again"
+    sleep 15
+done
 echo "eula=true" > eula.txt
 cat > server.properties <<'PROPERTIES'
 level-type=minecraft\:flat
@@ -105,6 +110,12 @@ run first.log \
     "nemesis team split 2" \
     "nemesis order all battle" \
     "wait 40" \
+    "nemesis kit list" \
+    "nemesis kit give all Tank" \
+    "nemesis game start boss" \
+    "wait 15" \
+    "nemesis game stop" \
+    "nemesis director" \
     "nemesis order red survive" \
     "nemesis off" \
     "wait 2" \
@@ -112,7 +123,8 @@ run first.log \
     "save-all flush"
 expect first.log "Nemesis has joined." "The command calls him"
 expect first.log "There are 1 of a max of 21 players online: Nemesis" "The server counts him as a player, and he brings his own place"
-expect first.log "Nemesis: waiting" "The status is readable"
+# Waiting, or walking around
+expect first.log "Nemesis: wa" "The status is readable"
 expect first.log "a network of 6010472 values" "The finished jar contains his trained brain"
 expect first.log "Nemesis now hunts Husk." "He can be set on a mob"
 expect first.log "Husk: fights 1, won 1, lost 0." "He has beaten it and remembers"
@@ -120,6 +132,9 @@ expect first.log "Everything he has learned is saved" "His memory can be saved"
 expect first.log "Everybody is in one of 2 teams now." "There can be teams"
 expect first.log "Everybody: Fight each other" "They can be set on each other"
 expect first.log "was slain by ● Nemesis " "And they do fight"
+expect first.log "Alchemist (" "There are example kits"
+expect first.log "Everybody now bring along: Tank" "Everybody can get a starter kit"
+expect first.log "Game started: Boss fight" "A game can be started from the console"
 expect first.log "Everybody: switched off." "They can be switched off"
 expect first.log "Nemesis: switched off" "Then they do nothing"
 

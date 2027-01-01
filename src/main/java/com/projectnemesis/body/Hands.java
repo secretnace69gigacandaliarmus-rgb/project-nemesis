@@ -248,7 +248,9 @@ public final class Hands {
      * crosshair and with nothing in between.
      */
     public boolean mayHit(LivingEntity target, @Nullable Watcher watcher, FighterState me, FighterState foe) {
-        if (watcher != null && target instanceof Player && !watcher.fairReach(me, foe, true)) {
+        // Whoever is larger than a player reaches further, and everybody can see why
+        boolean large = this.player instanceof NemesisPlayer nemesis && nemesis.rival().physique().size() > 1.0F;
+        if (watcher != null && target instanceof Player && !large && !watcher.fairReach(me, foe, true)) {
             return false;
         }
         return this.aimedAt(target) != null;
@@ -390,6 +392,17 @@ public final class Hands {
         this.backpack.forget();
     }
 
+    /** Throws what he holds, in the direction he looks. */
+    public boolean throwHeld() {
+        ItemStack stack = this.player.getMainHandItem();
+        InteractionResult result = this.player.gameMode.useItem(this.player, this.player.level(), stack, InteractionHand.MAIN_HAND);
+        if (result.shouldSwing()) {
+            this.player.swing(InteractionHand.MAIN_HAND);
+        }
+        this.backpack.forget();
+        return result.consumesAction();
+    }
+
     // ------------------------------------------------------------------ Digging and building
 
     /**
@@ -467,8 +480,12 @@ public final class Hands {
         this.hold(slot);
         Vec3 point = Vec3.atCenterOf(against).add(Vec3.atLowerCornerOf(side.getNormal()).scale(0.5));
         this.legs.look(point, 60.0F);
+        boolean sneaked = this.player.isShiftKeyDown();
+        // Without sneaking he would open the chest, the trapdoor or the crafting table instead of building on it
+        this.player.setShiftKeyDown(true);
         InteractionResult result = this.player.gameMode.useItemOn(this.player, this.player.level(), this.player.getMainHandItem(),
                 InteractionHand.MAIN_HAND, new BlockHitResult(point, side, against, false));
+        this.player.setShiftKeyDown(sneaked);
         this.backpack.forget();
         if (result.consumesAction()) {
             this.player.swing(InteractionHand.MAIN_HAND);
@@ -481,8 +498,12 @@ public final class Hands {
     public void touch(BlockPos pos) {
         Vec3 center = Vec3.atCenterOf(pos);
         Vec3 way = this.player.getEyePosition().subtract(center);
+        boolean sneaked = this.player.isShiftKeyDown();
+        // On a ladder he sneaks to stay where he is, and then the thing in his hand would come first
+        this.player.setShiftKeyDown(false);
         InteractionResult result = this.player.gameMode.useItemOn(this.player, this.player.level(), this.player.getMainHandItem(),
                 InteractionHand.MAIN_HAND, new BlockHitResult(center, Direction.getNearest(way.x, way.y, way.z), pos, false));
+        this.player.setShiftKeyDown(sneaked);
         if (result.shouldSwing()) {
             this.player.swing(InteractionHand.MAIN_HAND);
         }

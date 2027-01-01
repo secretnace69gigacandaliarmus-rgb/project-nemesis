@@ -33,6 +33,8 @@ final class Waves {
     /** The next wave comes at the latest after this time. */
     private static final int PAUSE = 20 * 60;
     private static final int DISTANCE = 26;
+    /** With this a monster is recognized that was in land that has been unloaded in the meantime. */
+    private static final String MARK = "projectnemesis_wave";
 
     private final String kind;
     private final List<Mob> mobs = new ArrayList<>();
@@ -118,15 +120,39 @@ final class Waves {
             if (mob.getAttribute(Attributes.FOLLOW_RANGE) != null) {
                 mob.getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(Math.max(64.0, mob.getAttributeBaseValue(Attributes.FOLLOW_RANGE)));
             }
-            mob.setPersistenceRequired();
             if (level.addFreshEntity(mob)) {
-                mob.setTarget(near);
-                this.mobs.add(mob);
+                this.take(mob, near);
+                // Some come riding, or somebody rides on them
+                for (Entity rider : mob.getIndirectPassengers()) {
+                    if (rider instanceof Mob other && (other.isAddedToWorld() || level.addFreshEntity(other))) {
+                        this.take(other, near);
+                    }
+                }
+                if (mob.getVehicle() instanceof Mob mount) {
+                    this.take(mount, near);
+                }
             }
         } catch (RuntimeException e) {
             // A mob of another mod may not like to be created like this
             ProjectNemesis.LOGGER.warn("Could not create a {} for the next wave: {}", this.kind, e.toString());
         }
+    }
+
+    private void take(Mob mob, LivingEntity near) {
+        mob.setPersistenceRequired();
+        mob.addTag(MARK);
+        mob.setTarget(near);
+        this.mobs.add(mob);
+    }
+
+    /** Whether somebody has come with a wave, perhaps in a game that is long over. */
+    static boolean isFromAWave(Entity entity) {
+        return entity instanceof Mob && entity.getTags().contains(MARK);
+    }
+
+    /** Its land was loaded again. */
+    void comesBack(Mob mob) {
+        this.mobs.add(mob);
     }
 
     void close() {

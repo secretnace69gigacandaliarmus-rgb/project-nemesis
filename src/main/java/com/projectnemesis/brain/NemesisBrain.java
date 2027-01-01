@@ -19,8 +19,10 @@ import com.projectnemesis.brain.plan.Strategist;
 import com.projectnemesis.brain.sense.StateReader;
 import com.projectnemesis.brain.sense.Surveyor;
 import com.projectnemesis.config.NemesisConfig;
+import com.projectnemesis.hunt.Chase;
 import com.projectnemesis.hunt.Hunter;
 import com.projectnemesis.rival.Rival;
+import com.projectnemesis.squad.Captain;
 import com.projectnemesis.squad.Duty;
 import com.projectnemesis.squad.Mission;
 import net.minecraft.server.level.ServerPlayer;
@@ -50,6 +52,7 @@ import java.util.Map;
  *   <li>{@link Mission}: what he has been told to do, and who is a friend or an enemy</li>
  *   <li>{@link Opponent}: who is around, and what each of them does</li>
  *   <li>{@link Combat}: the network that fights</li>
+ *   <li>{@link Tricks}: potions, ender pearls and other special things</li>
  *   <li>{@link Hunter}: the way to his prey and everything else between two fights</li>
  *   <li>{@link Strategist}: how to begin the next fight</li>
  *   <li>{@link Dreamer}: practice in his imagination</li>
@@ -61,6 +64,8 @@ public final class NemesisBrain {
     private static final double WATCH_DISTANCE_GUNS = 64.0;
     private static final double START_FIGHT = 9.0;
     private static final double END_FIGHT = 17.0;
+    /** On the way to a treasure he does not turn around for everybody he sees. */
+    private static final double PASS_BY = 5.5;
     /** He opens fire as soon as he would need less than this to win, in ticks. */
     private static final float QUICK_KILL = 160.0F;
     private static final int ENCOUNTER_ENDS_AFTER = 20 * 25;
@@ -71,6 +76,7 @@ public final class NemesisBrain {
     private final Learning learning;
     private final Hunter hunter;
     private final Combat combat;
+    private final Tricks tricks;
     private final Mission mission;
     private final StateReader myReader = new StateReader();
     private final FighterState me = new FighterState();
@@ -102,6 +108,7 @@ public final class NemesisBrain {
         this.hunter = new Hunter(body, this);
         this.combat = new Combat(body, this.learning, this.me);
         this.mission = new Mission(body, rival);
+        this.tricks = new Tricks(body);
     }
 
     public Learning learning() {
@@ -152,11 +159,16 @@ public final class NemesisBrain {
         this.mission.tick();
         this.perceive();
         this.judge();
-        if (this.fighting && this.target != null) {
+        this.outwit();
+        if (this.playsATrick()) {
+            this.combat.rest();
+        } else if (this.fighting && this.target != null) {
             this.hunter.fighting();
-            this.hunter.navigator().stop();
-            this.combat.tick(this.target, this.enemies, this.mission.friends());
-            this.watchProgress();
+            if (!this.hunter.navigator().cutFree()) {
+                this.hunter.navigator().stop();
+                this.combat.tick(this.target, this.enemies, this.mission.friends());
+                this.watchProgress();
+            }
         } else {
             // Somebody he wants to fight but cannot simply run to is a goal for the path search, like his prey
             boolean detour = this.detour != null && this.detour != this.prey;
@@ -164,6 +176,14 @@ public final class NemesisBrain {
         }
         this.study();
         this.finishEncounters();
+    }
+
+    /** Whether he drinks or throws something right now instead of fighting or walking. */
+    private boolean playsATrick() {
+        boolean fights = this.fighting && this.target != null;
+        LivingEntity enemy = fights ? this.target.entity : this.detour != null ? this.detour : this.mission.runs() ? null : this.prey;
+        boolean gun = fights && this.me.held == FighterState.GUN;
+        return this.tricks.tick(enemy, fights, !gun && !this.hunter.navigator().isWorking());
     }
 
     private void lookAtMyself() {
@@ -345,6 +365,7 @@ public final class NemesisBrain {
                 ProjectNemesis.LOGGER.info("{} fights {}", this.body.getGameProfile().getName(), best.key);
             }
             best.approach = this.approach;
+            this.walkInstead = 0;
         }
         if (!fight && this.fighting) {
             this.body.hands().stopUsing();
@@ -352,6 +373,23 @@ public final class NemesisBrain {
         this.fighting = fight;
         this.target = best;
         this.planApproach();
+    }
+
+    /** Somebody runs in circles around a tree or a house. Running after him leads nowhere. */
+    private void outwit() {
+        LivingEntity runner = this.mission.runs() ? null : this.prey;
+        Chase chase = this.hunter.chase();
+        chase.watch(runner);
+        Opponent o = runner == null ? null : this.opponents.get(runner.getId());
+        if (o == null || this.walkInstead > 0 || this.body.isUsingItem() || this.armed() || this.now - o.lastContact < 15 || this.body.distanceTo(runner) < 3.4F
+                || !chase.circles()) {
+            return;
+        }
+        this.walkInstead = chase.outwit(runner);
+        this.fighting = false;
+        if (NemesisConfig.DEBUG.get()) {
+            ProjectNemesis.LOGGER.info("{} sees that {} runs in circles and tries something else for {} ticks", this.body.getGameProfile().getName(), o.key, this.walkInstead);
+        }
     }
 
     /** How urgent it is to deal with somebody. */
@@ -378,7 +416,16 @@ public final class NemesisBrain {
             boolean ahead = dx * this.me.vx + dz * this.me.vz >= 0.0 || this.hunter.navigator().failures() > 0;
             // Somebody has found his hole and stands above him
             boolean above = this.mission.survivor().shelter() != null && up < 3.6;
+            if (this.mission.role() != null) {
+                // Nobody gets far with a treasure while somebody is stabbing him in the back
+                double far = this.fighting && o == this.target ? 6.5 : this.now - o.lastHitOnMe < 50 ? 5.0 : ahead ? 3.6 : 0.0;
+                return o.sees && flat < far && up < 3.2;
+            }
             return o.sees && ahead && flat < 2.3 && (up < 2.5 || above);
+        }
+        if (this.mission.onRoute()) {
+            // Somebody has told him exactly where to go, so he only defends himself
+            return o.sees && up < 3.2 && flat < (this.now - o.lastHitOnMe < 60 ? 6.0 : 2.6);
         }
         boolean armed = this.armed();
         double range = armed && o.sees ? this.gunRange(o) : 0.0;
@@ -397,7 +444,8 @@ public final class NemesisBrain {
             return flat < start && (up < 3.2 || flies && up < 8.0 || armed && !sneaking && !waiting);
         }
         // Whoever only stands in his way is not worth it, unless it is close or shoots at him
-        double start = o.isPlayer() ? START_FIGHT : o.traits.shotRange > 0.0F && hitMe ? 14.0 : o.traits.boss ? 12.0 : 5.0;
+        boolean passes = this.mission.role() == Captain.Role.ATTACK && !hitMe;
+        double start = o.isPlayer() ? passes ? PASS_BY : START_FIGHT : o.traits.shotRange > 0.0F && hitMe ? 14.0 : o.traits.boss ? 12.0 : 5.0;
         return flat < Math.max(start, hitMe || o.isPlayer() ? range : Math.min(range, 14.0)) && (up < 3.2 || flies || armed);
     }
 
@@ -417,14 +465,16 @@ public final class NemesisBrain {
     /** Whether the network can do something about him from here. Walls, holes and height are a matter for the path search. */
     private boolean canGetAt(Opponent o) {
         double gap = o.entity.getBoundingBox().distanceToSqr(this.body.getEyePosition());
-        if (gap < 3.2 * 3.2) {
-            return true;
-        }
-        if (this.hunter.navigator().isWorking()) {
-            // First finish the bridge he is standing on
+        boolean hits = this.now - o.lastHitOnMe < 40;
+        if (this.hunter.navigator().isWorking() && !o.direct && !(hits && o.sees)) {
+            // First finish the bridge or the tower he is standing on
             return false;
         }
         boolean armed = this.armed();
+        if (gap < 3.2 * 3.2) {
+            // Close, but there may be something in between that he can neither walk nor hit over
+            return o.direct || hits || o.sees && gap < 2.9 * 2.9;
+        }
         return o.direct || (o.sees || this.fighting && o == this.target && armed) && (armed || this.body.hands().backpack().kit().canShoot());
     }
 
@@ -464,13 +514,14 @@ public final class NemesisBrain {
             return;
         }
         boolean stuck = this.body.position().distanceToSqr(this.lastSpot) < 0.6 && this.target != null
-                && this.me.distanceFrom(this.target.state.x, this.target.state.y, this.target.state.z) > 3.6
+                // Just out of his reach
+                && this.target.entity.getBoundingBox().distanceToSqr(this.body.getEyePosition()) > 2.9 * 2.9
                 && (this.combat.choice().move != 0 || !this.target.direct)
                 // With a gun he may stand still as long as he has something to shoot at
                 && !(this.target.sees && this.armed());
         this.noProgress = stuck ? this.noProgress + 1 : 0;
         this.lastSpot = this.body.position();
-        if (this.noProgress >= (this.target != null && !this.target.direct ? 4 : 2)) {
+        if (this.noProgress >= 2) {
             this.walkInstead = 70;
             this.noProgress = 0;
         }

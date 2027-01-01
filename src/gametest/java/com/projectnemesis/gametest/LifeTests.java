@@ -29,8 +29,11 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 
+import java.lang.ref.WeakReference;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 
 /** Dying, coming back, leaving and following into other dimensions. */
 @GameTestHolder(ProjectNemesis.MOD_ID)
@@ -89,6 +92,49 @@ public final class LifeTests {
             arena.check(armed[0] > 0, "He has not picked up the better sword, " + SquadTests.state(nemesis));
             arena.check(player.getHealth() < 1000.0F, "He does not hunt anymore, " + SquadTests.state(nemesis));
             ProjectNemesis.LOGGER.info("[Measured] Picked up after {} ticks, first hit after {}", armed[0], helper.getTick());
+        });
+    }
+
+    /** In a long game he dies a hundred times, so nothing may hold on to the bodies he has left behind. */
+    @GameTest(template = Arena.TEMPLATE, batch = "old_bodies", timeoutTicks = 6000)
+    public static void oldBodiesDoNotStayInMemory(GameTestHelper helper) {
+        Arena arena = Arena.enter(helper);
+        NemesisConfig.MIN_RETURN.set(1);
+        NemesisConfig.MAX_RETURN.set(1);
+        NemesisConfig.RETURN_DISTANCE.set(16);
+        Arena.toughen(arena.player(12, 12, GameType.SURVIVAL));
+        Rival rival = arena.nemesis(8, 12, Duels.IRON).rival();
+        Rivals rivals = Rivals.get(arena.server());
+        List<WeakReference<NemesisPlayer>> bodies = new ArrayList<>();
+        int[] clock = {0};
+        helper.onEachTick(() -> {
+            NemesisPlayer body = rivals.body(rival);
+            clock[0]++;
+            if (body != null && body.isAlive()) {
+                if (bodies.isEmpty() || bodies.get(bodies.size() - 1).get() != body) {
+                    bodies.add(new WeakReference<>(body));
+                    clock[0] = 0;
+                }
+                if (clock[0] == 60) {
+                    // Long enough to hunt and to fight
+                    body.hurt(arena.level.damageSources().genericKill(), 10_000.0F);
+                    if (bodies.size() == 8) {
+                        rivals.dismiss(rival);
+                    }
+                }
+                return;
+            }
+            if (bodies.size() == 8 && clock[0] == 440) {
+                // Everybody remembers who has hit him, and this player is none who ever forgets it
+                List.copyOf(arena.server().getPlayerList().getPlayers()).forEach(arena.server().getPlayerList()::remove);
+            }
+            if (bodies.size() == 8 && clock[0] == 460) {
+                System.gc();
+                long left = bodies.stream().filter(old -> old.get() != null).count();
+                ProjectNemesis.LOGGER.info("[Measured] {} of {} bodies are still in memory", left, bodies.size());
+                arena.check(left == 0, left + " of " + bodies.size() + " bodies are still in memory");
+                helper.succeed();
+            }
         });
     }
 

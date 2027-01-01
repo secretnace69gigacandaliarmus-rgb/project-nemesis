@@ -29,6 +29,8 @@ final class PathFinder {
     /** For every block, and once for climbing out of the water. */
     private static final double RAFT = 14.0;
     private static final double[] FALL = {0.0, 3.0, 5.0, 7.0};
+    /** From higher up it hurts. So many ticks of running around are better than to lose half a heart. */
+    private static final double HURTS = 35.0;
     /** Extra ticks for a jump that ends badly if he misses. */
     private static final double RISK = 14.0;
     private static final int MAX_WATER_FALL = 24;
@@ -54,6 +56,8 @@ final class PathFinder {
     private final double radius;
     private final int limit;
     private final int blocks;
+    /** So many half hearts he may lose on the way by jumping down. */
+    private final int mayLose;
     /** From here on he is close enough to go down to somebody in a cave. Every pit before that would only be a detour. */
     private static final int NEAR = 12;
     /** Around somebody below a lake, the water is of no use. */
@@ -93,6 +97,8 @@ final class PathFinder {
     private int[] level = new int[1024];
     /** He has dug a shaft and is still in it. */
     private boolean[] buried = new boolean[1024];
+    /** Half hearts he has lost up to here by jumping down. */
+    private byte[] lost = new byte[1024];
     private int[] heap = new int[1024];
     private int heapSize;
     private int expanded;
@@ -108,6 +114,7 @@ final class PathFinder {
         this.blocks = NemesisConfig.BUILDING.get() ? blocks : 0;
         this.limit = limit;
         this.patience = patience;
+        this.mayLose = terrain.mayLose();
         this.startY = start.getY();
         this.cover = goal.getY();
         this.index.defaultReturnValue(-1);
@@ -259,7 +266,7 @@ final class PathFinder {
             int tx = x + corner[0];
             int tz = z + corner[1];
             boolean raised = ((t.at(x, y, z) | t.at(tx, y, tz) | t.at(tx, y, z) | t.at(x, y, tz)) & Terrain.RAISED) != 0;
-            if (raised && !(t.free(x, y + 2, z) && t.free(tx, y + 2, tz) && t.free(tx, y + 2, z) && t.free(x, y + 2, tz))) {
+            if (raised && !(t.free(x, y + 2, z) && t.free(tx, y + 2, tz) && t.free(tx, y + 2, z) && t.free(x, y + 2, tz)) || (t.at(x, y, z) & Terrain.OPEN) != 0) {
                 continue;
             }
             if (t.free(tx, y, tz) && t.free(tx, y + 1, tz) && t.stands(tx, y, tz)
@@ -275,11 +282,14 @@ final class PathFinder {
 
     private void sideways(int node, int x, int y, int z, int dx, int dz, boolean wet, boolean firm, int used) {
         Terrain t = this.terrain;
+        if (!t.leaves(x, y, z, dx, dz)) {
+            return;
+        }
         int tx = x + dx;
         int tz = z + dz;
         double here = this.cost[node];
         boolean dives = this.isUnder(node);
-        double body = dives ? t.clearDiving(tx, y, tz) + t.clearDiving(tx, y + 1, tz) : t.clear(tx, y, tz) + t.clear(tx, y + 1, tz);
+        double body = dives ? t.clearDiving(tx, y, tz) + t.clearDiving(tx, y + 1, tz) : t.enter(tx, y, tz, dx, dz) + t.clear(tx, y + 1, tz);
         if (body > 0.0 && wet && !firm) {
             if (dives) {
                 // Floating under water he would need 25 times as long
@@ -303,18 +313,21 @@ final class PathFinder {
                 // Down over the edge
                 for (int d = 1; d <= MAX_WATER_FALL; d++) {
                     int cell = t.at(tx, y - d, tz);
-                    if ((cell & (Terrain.SOLID | Terrain.HARMFUL | Terrain.UNLOADED)) != 0) {
+                    boolean hole = (cell & (Terrain.HATCH | Terrain.OPEN)) == (Terrain.HATCH | Terrain.OPEN);
+                    if (!hole && (cell & (Terrain.SOLID | Terrain.HARMFUL | Terrain.UNLOADED)) != 0) {
                         break;
                     }
-                    boolean lands = d < FALL.length && t.stands(tx, y - d, tz);
-                    if (lands || (cell & Terrain.WATER) != 0) {
-                        this.offer(tx, y - d, tz, here + body + WALK + (d < FALL.length ? FALL[d] : 5.0 + d), node, Path.Kind.DOWN, used);
+                    boolean water = (cell & Terrain.WATER) != 0;
+                    int harm = water ? 0 : harm(d);
+                    boolean lands = this.lost[node] + harm <= this.mayLose && t.stands(tx, y - d, tz);
+                    if (lands || water) {
+                        this.offer(tx, y - d, tz, here + body + WALK + (d < FALL.length ? FALL[d] : 5.0 + d + harm * HURTS), node, Path.Kind.DOWN, used);
                         break;
                     }
                 }
                 int gap = t.at(tx, y - 1, tz);
                 boolean inVain = this.inVain(tx, tz) && this.overWater(tx, y, tz);
-                if (firm && used < this.blocks && (gap & (Terrain.SOLID | Terrain.UNLOADED)) == 0 && !inVain) {
+                if (firm && used < this.blocks && (gap & (Terrain.SOLID | Terrain.UNLOADED | Terrain.CLUTTER)) == 0 && !inVain) {
                     this.offer(tx, y, tz, here + body + BRIDGE, node, Path.Kind.BRIDGE, used + 1);
                 }
                 if (firm && body == 0.0) {
@@ -323,8 +336,8 @@ final class PathFinder {
             }
         }
         // Up one block. Whoever hangs above the end of a ladder or a vine cannot jump.
-        boolean jumps = firm || wet || (t.at(x, y, z) & (Terrain.CLIMB | Terrain.LOW)) != 0;
-        if (jumps && (feet & Terrain.FLOOR) != 0 && (feet & Terrain.HARMFUL) == 0) {
+        boolean jumps = firm || wet || (t.at(x, y, z) & (Terrain.CLIMB | Terrain.LOW | Terrain.RUNG)) != 0;
+        if (jumps && (feet & Terrain.FLOOR) != 0 && (feet & Terrain.HARMFUL) == 0 && (wet || t.jumpsTo(x, y, z, tx, y + 1, tz))) {
             double head = dives ? t.clearDiving(tx, y + 1, tz) + t.clearDiving(tx, y + 2, tz) + t.clearDiving(x, y + 2, z)
                     : t.clear(tx, y + 1, tz) + t.clear(tx, y + 2, tz) + t.clear(x, y + 2, z);
             if ((t.at(tx, y + 1, tz) & Terrain.RAISED) != 0) {
@@ -336,10 +349,15 @@ final class PathFinder {
         }
     }
 
+    /** Half hearts somebody loses who falls so far. */
+    private static int harm(int blocks) {
+        return Math.max(0, blocks - FALL.length + 1);
+    }
+
     /** Floating on the surface he can build himself a place to stand on, if there is anything the first block can hold on to. */
     private void raft(int node, int x, int y, int z, int tx, int tz, int used) {
         Terrain t = this.terrain;
-        if ((t.at(tx, y, tz) & Terrain.WATER) == 0 || (t.at(tx, y + 1, tz) & Terrain.WATER) != 0
+        if ((t.at(tx, y, tz) & (Terrain.WATER | Terrain.CLUTTER)) != Terrain.WATER || (t.at(tx, y + 1, tz) & Terrain.WATER) != 0
                 || !t.free(tx, y + 1, tz) || !t.free(tx, y + 2, tz) || !t.free(x, y + 1, z) || !t.free(x, y + 2, z)) {
             return;
         }
@@ -400,7 +418,7 @@ final class PathFinder {
             if (!t.free(tx, y, tz) || !t.free(tx, y + 1, tz) || !t.free(tx, y + 2, tz)) {
                 return;
             }
-            if ((t.at(tx, y - 1, tz) & (Terrain.FLOOR | Terrain.HARMFUL)) == Terrain.FLOOR) {
+            if ((t.at(tx, y - 1, tz) & (Terrain.FLOOR | Terrain.HARMFUL)) == Terrain.FLOOR && t.feet(tx, y, tz) - t.feet(x, y, z) < 0.3) {
                 this.offer(tx, y, tz, this.cost[node] + 5.0 + 3.2 * d + risk, node, Path.Kind.LEAP, used);
                 return;
             }
@@ -410,33 +428,65 @@ final class PathFinder {
     private void upwards(int node, int x, int y, int z, boolean wet, boolean firm, int used) {
         Terrain t = this.terrain;
         double here = this.cost[node];
-        boolean climbs = (t.at(x, y, z) & Terrain.CLIMB) != 0;
+        boolean climbs = (t.at(x, y, z) & (Terrain.CLIMB | Terrain.RUNG)) != 0;
         if (climbs || wet) {
-            double head = t.clear(x, y + 2, z);
-            if (head < Terrain.IMPOSSIBLE && t.free(x, y + 1, z) && ((t.at(x, y + 1, z) & (Terrain.CLIMB | Terrain.WATER)) != 0 || climbs)) {
+            double head = t.through(x, y + 2, z);
+            int next = t.at(x, y + 1, z);
+            boolean room = t.free(x, y + 1, z) || (next & Terrain.HATCH) != 0;
+            if (head < Terrain.IMPOSSIBLE && room && ((next & (Terrain.CLIMB | Terrain.WATER)) != 0 || climbs)) {
                 this.offer(x, y + 1, z, here + head + 6.0, node, climbs ? Path.Kind.CLIMB : Path.Kind.SWIM, used);
             }
         }
-        if (firm && !wet && used < this.blocks) {
-            double head = t.clear(x, y + 2, z);
+        if (firm && !wet && used < this.blocks && this.canBuildUp(node, x, y, z)) {
+            // A slab or a carpet has to go first, otherwise there is no room for the block under his feet
+            double head = t.clear(x, y + 2, z) + (this.parent[node] < 0 ? t.clear(x, y, z) : 0.0) + t.sweep(x, y, z) + t.lift(x, y + 2, z);
             if (head < Terrain.IMPOSSIBLE) {
                 this.offer(x, y + 1, z, here + head + PILLAR, node, Path.Kind.PILLAR, used + 1);
             }
         }
     }
 
+    /** From honey or deep snow nobody jumps high enough, a glass pane is too thin, and nobody needs a tower that is higher than his goal and everything around it. */
+    private boolean canBuildUp(int node, int x, int y, int z) {
+        Terrain t = this.terrain;
+        int how = this.kind[node];
+        boolean onHisOwn = how == Path.Kind.PILLAR.ordinal() || how == Path.Kind.BRIDGE.ordinal() || how == Path.Kind.RAFT.ordinal();
+        if (!onHisOwn && (t.feet(x, y, z) < -0.2 || (t.at(x, y - 1, z) & (Terrain.STICKY | Terrain.NARROW)) != 0)) {
+            return false;
+        }
+        if (y <= this.goal.getY()) {
+            return true;
+        }
+        for (int[] side : SIDES) {
+            if (!t.free(x + side[0], y, z + side[1]) || !t.free(x + side[0], y + 1, z + side[1])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void downwards(int node, int x, int y, int z, boolean wet, int used) {
         Terrain t = this.terrain;
         double here = this.cost[node];
         int below = t.at(x, y - 1, z);
+        boolean hatch = (t.at(x, y, z) & Terrain.HATCH) != 0;
+        double lid = hatch ? t.through(x, y, z) : t.lift(x, y, z);
+        if (lid >= Terrain.IMPOSSIBLE) {
+            return;
+        }
         if ((below & (Terrain.CLIMB | Terrain.WATER)) != 0 && (below & (Terrain.SOLID | Terrain.HARMFUL)) == 0) {
-            this.offer(x, y - 1, z, here + 6.0, node, (below & Terrain.CLIMB) != 0 ? Path.Kind.CLIMB : Path.Kind.SWIM, used);
+            this.offer(x, y - 1, z, here + lid + 6.0, node, (below & Terrain.CLIMB) != 0 ? Path.Kind.CLIMB : Path.Kind.SWIM, used);
+            return;
+        }
+        if (lid > 0.0 && (below & Terrain.LOW) != 0) {
+            // A carpet on a slab
+            this.offer(x, y - 1, z, here + lid + 3.0, node, Path.Kind.DIG_DOWN, used);
             return;
         }
         if ((below & Terrain.SOLID) == 0) {
             return;
         }
-        double dig = wet ? t.clearDiving(x, y - 1, z) : t.clear(x, y - 1, z);
+        double dig = lid + (wet ? t.clearDiving(x, y - 1, z) : t.through(x, y - 1, z));
         if (dig >= Terrain.IMPOSSIBLE) {
             return;
         }
@@ -449,7 +499,7 @@ final class PathFinder {
             if ((floor & Terrain.HARMFUL) != 0) {
                 return;
             }
-            if ((floor & Terrain.FLOOR) != 0 || (cell & Terrain.WATER) != 0) {
+            if ((floor & Terrain.FLOOR) != 0 || (cell & (Terrain.WATER | Terrain.CLIMB)) != 0) {
                 this.offer(x, y - d, z, here + dig + 3.0 + 2.0 * d, node, Path.Kind.DIG_DOWN, used);
                 return;
             }
@@ -515,6 +565,8 @@ final class PathFinder {
         this.placed[node] = (short) used;
         this.dive[node] = (short) diving;
         this.flooded[node] = floods;
+        boolean falls = how == Path.Kind.DOWN && (this.terrain.at(x, y, z) & Terrain.WATER) == 0;
+        this.lost[node] = (byte) (from < 0 ? 0 : this.lost[from] + (falls ? harm(this.ys[from] - y) : 0));
         if (this.place[node] < 0) {
             this.place[node] = this.heapSize;
             this.heap[this.heapSize++] = node;
@@ -537,6 +589,7 @@ final class PathFinder {
         this.flooded = Arrays.copyOf(this.flooded, size);
         this.level = Arrays.copyOf(this.level, size);
         this.buried = Arrays.copyOf(this.buried, size);
+        this.lost = Arrays.copyOf(this.lost, size);
         this.heap = Arrays.copyOf(this.heap, size);
     }
 

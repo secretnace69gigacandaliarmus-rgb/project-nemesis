@@ -34,6 +34,8 @@ public final class RivalSkins {
 
     private static final Map<UUID, Appearance> KNOWN = new HashMap<>();
     private static final Set<UUID> SWITCHED_OFF = new HashSet<>();
+    /** Only those who are not as large as a player. */
+    private static final Map<UUID, Float> SIZES = new HashMap<>();
 
     /** A finished skin: the picture and the kind of arms. */
     public record Look(ResourceLocation texture, boolean slim) {
@@ -58,8 +60,13 @@ public final class RivalSkins {
     }
 
     /** The server tells how somebody looks. */
-    public static void learn(UUID id, Appearance appearance, boolean off) {
+    public static void learn(UUID id, Appearance appearance, boolean off, float size) {
         KNOWN.put(id, appearance);
+        if (size == 1.0F) {
+            SIZES.remove(id);
+        } else {
+            SIZES.put(id, size);
+        }
         if (off) {
             SWITCHED_OFF.add(id);
         } else {
@@ -69,6 +76,7 @@ public final class RivalSkins {
         Player body = minecraft.level == null ? null : minecraft.level.getPlayerByUUID(id);
         if (body != null) {
             body.refreshDisplayName();
+            body.refreshDimensions();
         }
     }
 
@@ -81,9 +89,15 @@ public final class RivalSkins {
         return SWITCHED_OFF.contains(id);
     }
 
+    /** 1 for everybody who is as large as a player. */
+    public static float sizeOf(UUID id) {
+        return SIZES.isEmpty() ? 1.0F : SIZES.getOrDefault(id, 1.0F);
+    }
+
     public static void forgetAll() {
         KNOWN.clear();
         SWITCHED_OFF.clear();
+        SIZES.clear();
     }
 
     public static Look look(Appearance appearance) {

@@ -17,7 +17,7 @@ import java.util.UUID;
 
 /** Messages between client and server. The server checks every request again, a client is never trusted. */
 public final class ModNetwork {
-    private static final String PROTOCOL = "3";
+    private static final String PROTOCOL = "4";
 
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             ProjectNemesis.id("main"), () -> PROTOCOL, PROTOCOL::equals, PROTOCOL::equals);
@@ -42,9 +42,24 @@ public final class ModNetwork {
         CHANNEL.messageBuilder(CommanderPacket.class, id++, NetworkDirection.PLAY_TO_CLIENT)
                 .encoder(CommanderPacket::encode).decoder(CommanderPacket::decode)
                 .consumerMainThread(CommanderPacket::handle).add();
-        CHANNEL.messageBuilder(CommandPacket.class, id, NetworkDirection.PLAY_TO_SERVER)
+        CHANNEL.messageBuilder(CommandPacket.class, id++, NetworkDirection.PLAY_TO_SERVER)
                 .encoder(CommandPacket::encode).decoder(CommandPacket::decode)
                 .consumerMainThread(CommandPacket::handle).add();
+        CHANNEL.messageBuilder(GearPacket.class, id++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(GearPacket::encode).decoder(GearPacket::decode)
+                .consumerMainThread(GearPacket::handle).add();
+        CHANNEL.messageBuilder(SaveGearPacket.class, id++, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(SaveGearPacket::encode).decoder(SaveGearPacket::decode)
+                .consumerMainThread(SaveGearPacket::handle).add();
+        CHANNEL.messageBuilder(DirectorStatePacket.class, id++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(DirectorStatePacket::encode).decoder(DirectorStatePacket::decode)
+                .consumerMainThread(DirectorStatePacket::handle).add();
+        CHANNEL.messageBuilder(WatchPacket.class, id++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(WatchPacket::encode).decoder(WatchPacket::decode)
+                .consumerMainThread(WatchPacket::handle).add();
+        CHANNEL.messageBuilder(DirectorPacket.class, id, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(DirectorPacket::encode).decoder(DirectorPacket::decode)
+                .consumerMainThread(DirectorPacket::handle).add();
     }
 
     public static void sendToPlayer(ServerPlayer player, Object message) {
@@ -59,7 +74,7 @@ public final class ModNetwork {
 
     /** Name and skin of a Nemesis, for every client. */
     public static void tellEveryone(MinecraftServer server, Rival rival) {
-        AppearancePacket packet = new AppearancePacket(rival.id(), rival.appearance(), !Rivals.get(server).squads().awake(rival));
+        AppearancePacket packet = about(server, rival);
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             sendToPlayer(player, packet);
         }
@@ -67,8 +82,12 @@ public final class ModNetwork {
 
     public static void tellAbout(ServerPlayer player) {
         for (Rival rival : Rivals.get(player.server).all()) {
-            sendToPlayer(player, new AppearancePacket(rival.id(), rival.appearance(), !Rivals.get(player.server).squads().awake(rival)));
+            sendToPlayer(player, about(player.server, rival));
         }
+    }
+
+    private static AppearancePacket about(MinecraftServer server, Rival rival) {
+        return new AppearancePacket(rival.id(), rival.appearance(), !Rivals.get(server).squads().awake(rival), rival.physique().size());
     }
 
     /** The Nemesis a player wants to edit, or null if he does not exist or is off limits for this player. */

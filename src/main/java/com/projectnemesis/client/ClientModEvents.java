@@ -17,6 +17,8 @@ import org.lwjgl.glfw.GLFW;
 public final class ClientModEvents {
     /** Opens the screen of the commander tool, also in spectator mode, where nobody can hold a tool. */
     public static final KeyMapping COMMANDER = new KeyMapping("key.projectnemesis.commander", GLFW.GLFW_KEY_N, "key.categories.projectnemesis");
+    /** In and out of director mode. */
+    public static final KeyMapping DIRECTOR = new KeyMapping("key.projectnemesis.director", GLFW.GLFW_KEY_K, "key.categories.projectnemesis");
 
     private ClientModEvents() {
     }
@@ -24,6 +26,7 @@ public final class ClientModEvents {
     @SubscribeEvent
     public static void onKeys(RegisterKeyMappingsEvent event) {
         event.register(COMMANDER);
+        event.register(DIRECTOR);
     }
 
     @SubscribeEvent

@@ -26,6 +26,9 @@ public final class Treasure {
     final UUID owner;
     /** The team it belongs to, 0 if it belongs to nobody. */
     int squad;
+    /** Somebody without a team who has got away with it. From then on he watches over it. */
+    @Nullable
+    UUID keeper;
     GlobalPos home;
     final BlockState block;
     /** What the block contained, for example a chest. */
@@ -114,6 +117,9 @@ public final class Treasure {
             tag.putUUID("Owner", this.owner);
         }
         tag.putInt("Team", this.squad);
+        if (this.keeper != null) {
+            tag.putUUID("Keeper", this.keeper);
+        }
         GlobalPos.CODEC.encodeStart(NbtOps.INSTANCE, this.home).result().ifPresent(place -> tag.put("Home", place));
         tag.put("Block", NbtUtils.writeBlockState(this.block));
         if (this.contents != null) {
@@ -135,6 +141,7 @@ public final class Treasure {
         }
         Treasure treasure = new Treasure(tag.getUUID("Id"), tag.hasUUID("Owner") ? tag.getUUID("Owner") : null, home, block);
         treasure.squad = tag.getInt("Team");
+        treasure.keeper = tag.hasUUID("Keeper") ? tag.getUUID("Keeper") : null;
         treasure.contents = tag.contains("Contents") ? tag.getCompound("Contents") : null;
         treasure.state = tag.getBoolean("Away") ? State.DROPPED : State.HOME;
         // Lying nowhere means that it goes home at once

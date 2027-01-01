@@ -16,9 +16,12 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.Stats;
 import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
@@ -89,7 +92,36 @@ public class NemesisPlayer extends ServerPlayer {
             player.teleportTo(level, place.x, place.y, place.z, player.getYRot(), 0.0F);
         }
         player.settle();
+        rival.physique().apply(player);
         return player;
+    }
+
+    // ------------------------------------------------------------------ His body
+
+    private float size() {
+        // The game asks for the size of a body before this one knows whose it is
+        return this.rival == null ? 1.0F : this.rival.physique().size();
+    }
+
+    @Override
+    public EntityDimensions getDimensions(Pose pose) {
+        return super.getDimensions(pose).scale(this.size());
+    }
+
+    @Override
+    public float getStandingEyeHeight(Pose pose, EntityDimensions dimensions) {
+        return super.getStandingEyeHeight(pose, dimensions) * this.size();
+    }
+
+    @Override
+    protected float getJumpPower() {
+        return super.getJumpPower() * Mth.sqrt(Math.max(1.0F, this.size()));
+    }
+
+    /** A large one is taller than most ceilings. That must not suffocate him. */
+    @Override
+    public boolean isInWall() {
+        return this.size() <= 1.2F && super.isInWall();
     }
 
     /** Leaves the game. His inventory and position are saved like those of any player. */
@@ -254,6 +286,10 @@ public class NemesisPlayer extends ServerPlayer {
 
     @Override
     public void die(DamageSource source) {
+        if (this.rival.physique().immortal() && !source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
+            this.setHealth(1.0F);
+            return;
+        }
         this.brain.aboutToDie();
         super.die(source);
         if (this.isDeadOrDying()) {
@@ -290,7 +326,7 @@ public class NemesisPlayer extends ServerPlayer {
     @Override
     public boolean isAlliedTo(Entity other) {
         Squads squads = Rivals.get(this.server).squads();
-        return squads.friends(this, other) || !squads.everybodyForHimself() && super.isAlliedTo(other);
+        return squads.friends(this, other) || !squads.ignoresTeams() && super.isAlliedTo(other);
     }
 
     /** Players can always hurt him, even where fighting between players is switched off. Only his friends cannot. */

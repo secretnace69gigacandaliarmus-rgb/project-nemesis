@@ -9,8 +9,8 @@ import com.projectnemesis.config.NemesisConfig;
 import com.projectnemesis.rival.Rival;
 import com.projectnemesis.rival.Rivals;
 import com.projectnemesis.rival.StarterGear;
+import com.projectnemesis.squad.GearChoice;
 import com.projectnemesis.squad.Group;
-import com.projectnemesis.squad.Loadout;
 import com.projectnemesis.squad.Order;
 import com.projectnemesis.squad.Squads;
 import io.netty.channel.embedded.EmbeddedChannel;
@@ -83,7 +83,7 @@ final class Arena {
         List.copyOf(squads.treasures().all()).forEach(squads.treasures()::unmark);
         List.copyOf(squads.all()).forEach(squads::remove);
         squads.command(Group.ALL, Order.HUNT);
-        squads.equip(Group.ALL, Loadout.OWN, null);
+        squads.equip(Group.ALL, GearChoice.OWN);
         squads.wake(Group.ALL, true);
         List.copyOf(rivals.all()).forEach(rivals::forget);
         List.copyOf(server.getPlayerList().getPlayers()).forEach(server.getPlayerList()::remove);
@@ -102,6 +102,7 @@ final class Arena {
         arena.level.setDayTime(6000);
         NemesisConfig.DIFFICULTY.set(NemesisConfig.Difficulty.NORMAL);
         NemesisConfig.LEARNING.set(false);
+        NemesisConfig.DEBUG.set(false);
         NemesisConfig.HUNTING.set(true);
         NemesisConfig.DIGGING.set(true);
         NemesisConfig.BUILDING.set(true);
@@ -226,6 +227,13 @@ final class Arena {
         puppet.getInventory().clearContent();
         fill(puppet, gear);
         return puppet;
+    }
+
+    /** As full as somebody who has just come back from the dead. */
+    static void feed(ServerPlayer player) {
+        player.getFoodData().setFoodLevel(20);
+        player.getFoodData().setSaturation(5.0F);
+        player.getFoodData().setExhaustion(0.0F);
     }
 
     /** Has far more health than anybody can take away in one test. */

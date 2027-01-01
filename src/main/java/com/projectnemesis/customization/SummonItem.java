@@ -1,5 +1,6 @@
 package com.projectnemesis.customization;
 
+import com.projectnemesis.hunt.Spots;
 import com.projectnemesis.rival.Rivals;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -12,7 +13,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
 import java.util.List;
@@ -31,7 +31,7 @@ public class SummonItem extends Item {
         BlockPos clicked = context.getClickedPos();
         boolean inside = level.getBlockState(clicked).getCollisionShape(level, clicked).isEmpty();
         BlockPos spot = inside ? clicked : clicked.relative(context.getClickedFace());
-        if (Rivals.get(level.getServer()).summon(level, Vec3.atBottomCenterOf(spot), player) == null) {
+        if (Rivals.get(level.getServer()).summon(level, Spots.footing(level, spot), player) == null) {
             player.displayClientMessage(Component.translatable("message.projectnemesis.too_many").withStyle(ChatFormatting.RED), true);
             return InteractionResult.FAIL;
         }

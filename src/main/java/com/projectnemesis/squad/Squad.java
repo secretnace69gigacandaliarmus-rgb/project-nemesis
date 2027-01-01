@@ -27,10 +27,7 @@ public final class Squad {
     private String name = "";
     private ChatFormatting color;
     private Order order;
-    private Loadout loadout = Loadout.OWN;
-    /** For {@link Loadout#LIKE_ME}: what that one was carrying. */
-    @Nullable
-    private ListTag gear;
+    private GearChoice gear = GearChoice.OWN;
     @Nullable
     private GlobalPos base;
     /** Real players who belong to it, with their names. */
@@ -82,17 +79,12 @@ public final class Squad {
         this.order = order;
     }
 
-    public Loadout loadout() {
-        return this.loadout;
-    }
-
-    @Nullable
-    public ListTag gear() {
+    /** What its members bring along. */
+    public GearChoice gear() {
         return this.gear;
     }
 
-    void loadout(Loadout loadout, @Nullable ListTag gear) {
-        this.loadout = loadout;
+    void gear(GearChoice gear) {
         this.gear = gear;
     }
 
@@ -127,10 +119,7 @@ public final class Squad {
         tag.putString("Name", this.name);
         tag.putString("Color", this.color.getName());
         tag.put("Order", this.order.save());
-        tag.putString("Loadout", this.loadout.name());
-        if (this.gear != null) {
-            tag.put("Gear", this.gear);
-        }
+        this.gear.save(tag);
         if (this.base != null) {
             GlobalPos.CODEC.encodeStart(NbtOps.INSTANCE, this.base).result().ifPresent(place -> tag.put("Base", place));
         }
@@ -152,8 +141,7 @@ public final class Squad {
         ChatFormatting color = ChatFormatting.getByName(tag.getString("Color"));
         Squad squad = new Squad(tag.getInt("Id"), color == null || !COLORS.contains(color) ? COLORS.get(0) : color, Order.load(tag.getCompound("Order")));
         squad.rename(tag.getString("Name"));
-        squad.loadout = Loadout.byName(tag.getString("Loadout"));
-        squad.gear = tag.contains("Gear", Tag.TAG_LIST) ? tag.getList("Gear", Tag.TAG_COMPOUND) : null;
+        squad.gear = GearChoice.load(tag);
         squad.base = tag.contains("Base") ? GlobalPos.CODEC.parse(NbtOps.INSTANCE, tag.get("Base")).result().orElse(null) : null;
         for (Tag entry : tag.getList("Players", Tag.TAG_COMPOUND)) {
             CompoundTag player = (CompoundTag) entry;

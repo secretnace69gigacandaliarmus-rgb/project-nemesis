@@ -3,10 +3,14 @@ package com.projectnemesis.networking;
 import com.projectnemesis.body.NemesisPlayer;
 import com.projectnemesis.customization.CommanderItem;
 import com.projectnemesis.customization.GearMenu;
+import com.projectnemesis.hunt.Spots;
+import com.projectnemesis.kit.GearKit;
+import com.projectnemesis.kit.Kits;
 import com.projectnemesis.rival.Rival;
 import com.projectnemesis.rival.Rivals;
 import com.projectnemesis.rival.StarterGear;
 import com.projectnemesis.squad.Duty;
+import com.projectnemesis.squad.GearChoice;
 import com.projectnemesis.squad.Group;
 import com.projectnemesis.squad.Loadout;
 import com.projectnemesis.squad.Match;
@@ -18,6 +22,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -57,7 +62,13 @@ public record CommandPacket(Action action, CompoundTag data) {
         START,
         STOP,
         /** Whom clicks with the tool are meant for. */
-        CHOOSE
+        CHOOSE,
+        KIT_NEW,
+        KIT_EDIT,
+        KIT_COPY,
+        KIT_DELETE,
+        /** What one of them has with him right now. */
+        INVENTORY
     }
 
     public void encode(FriendlyByteBuf buffer) {
@@ -91,7 +102,7 @@ public record CommandPacket(Action action, CompoundTag data) {
             return;
         }
         this.carryOut(player, Squads.get(player.server));
-        if (this.action != Action.EDIT) {
+        if (this.action != Action.EDIT && this.action != Action.KIT_NEW && this.action != Action.KIT_EDIT && this.action != Action.INVENTORY) {
             ModNetwork.sendToPlayer(player, CommanderPacket.refresh(player));
         }
     }
@@ -104,9 +115,13 @@ public record CommandPacket(Action action, CompoundTag data) {
         switch (this.action) {
             case ORDER -> this.order(player, squads, group);
             case WAKE -> squads.wake(group, this.data.getBoolean("On"));
-            case EQUIP -> {
-                Loadout loadout = Loadout.byName(this.data.getString("Loadout"));
-                squads.equip(group, loadout, loadout == Loadout.LIKE_ME ? StarterGear.like(player) : null);
+            case EQUIP -> this.equip(player, squads, group);
+            case KIT_NEW, KIT_EDIT, KIT_COPY, KIT_DELETE, INVENTORY -> {
+                if (GearMenu.mayEdit(player)) {
+                    this.kits(player, rivals, rival);
+                } else {
+                    CommanderItem.refuse(player);
+                }
             }
             case JOIN -> {
                 if (rival != null) {
@@ -163,6 +178,53 @@ public record CommandPacket(Action action, CompoundTag data) {
         }
     }
 
+    /** @see GearChoice */
+    private void equip(ServerPlayer player, Squads squads, Group group) {
+        if (this.data.getBoolean("LikeTeam")) {
+            squads.equip(group, null);
+            return;
+        }
+        Loadout loadout = Loadout.byName(this.data.getString("Loadout"));
+        GearKit kit = loadout == Loadout.KIT ? Kits.get().byName(this.data.getString("Kit")) : null;
+        if (loadout == Loadout.KIT && kit == null) {
+            tell(player, "message.projectnemesis.kit.none", ChatFormatting.RED);
+            return;
+        }
+        squads.equip(group, kit != null ? GearChoice.of(kit) : loadout == Loadout.LIKE_ME ? new GearChoice(loadout, "", StarterGear.like(player)) : GearChoice.of(loadout));
+    }
+
+    private void kits(ServerPlayer player, Rivals rivals, @Nullable Rival rival) {
+        Kits kits = Kits.get();
+        GearKit kit = kits.byName(this.data.getString("Kit"));
+        switch (this.action) {
+            case KIT_NEW -> ModNetwork.sendToPlayer(player, new GearPacket(kits.freeName("Kit"), false, null, new ListTag()));
+            case KIT_EDIT -> {
+                if (kit != null) {
+                    ModNetwork.sendToPlayer(player, new GearPacket(kit.name(), true, null, kit.items()));
+                }
+            }
+            case KIT_COPY -> {
+                if (kit != null && !kits.put(new GearKit(kits.freeName(kit.name()), kit.items().copy()))) {
+                    tell(player, "message.projectnemesis.kit.too_many", ChatFormatting.RED, Kits.MOST);
+                }
+            }
+            case KIT_DELETE -> {
+                if (kit != null) {
+                    kits.remove(kit.name());
+                }
+            }
+            case INVENTORY -> {
+                NemesisPlayer body = rival == null ? null : rivals.body(rival);
+                if (body != null) {
+                    ModNetwork.sendToPlayer(player, new GearPacket(rival.name(), true, rival.id(), StarterGear.capture(body.getInventory())));
+                } else {
+                    tell(player, "message.projectnemesis.not_now", ChatFormatting.RED);
+                }
+            }
+            default -> { }
+        }
+    }
+
     private void order(ServerPlayer player, Squads squads, Group group) {
         Duty duty = Duty.byName(this.data.getString("Duty"));
         UUID target = this.data.hasUUID("Target") ? this.data.getUUID("Target") : null;
@@ -183,6 +245,9 @@ public record CommandPacket(Action action, CompoundTag data) {
         if (target == null) {
             return duty == Duty.ATTACK ? null : Order.of(duty);
         }
+        if (duty == Duty.TREASURES) {
+            return Order.of(duty);
+        }
         if (duty.aboutTreasure()) {
             Treasure treasure = squads.treasures().byId(target);
             return treasure == null ? null : Order.about(duty, target, treasure.name().getString());
@@ -195,7 +260,7 @@ public record CommandPacket(Action action, CompoundTag data) {
         Vec3 look = player.getLookAngle().multiply(1.0, 0.0, 1.0);
         Vec3 ahead = player.position().add(look.lengthSqr() < 1.0E-3 ? new Vec3(3.0, 0.0, 0.0) : look.normalize().scale(4.0));
         BlockPos spot = Rivals.placeNear(player.serverLevel(), BlockPos.containing(ahead), player.getRandom(), 2);
-        NemesisPlayer body = squads.rivals().summon(player.serverLevel(), Vec3.atBottomCenterOf(spot), player);
+        NemesisPlayer body = squads.rivals().summon(player.serverLevel(), Spots.footing(player.level(), spot), player);
         if (body == null) {
             tell(player, "message.projectnemesis.too_many", ChatFormatting.RED);
         } else if (squad != null) {
@@ -223,7 +288,7 @@ public record CommandPacket(Action action, CompoundTag data) {
         switch (this.action) {
             case CALL -> {
                 BlockPos spot = Rivals.placeNear(player.serverLevel(), player.blockPosition(), player.getRandom(), 3);
-                if (rivals.call(rival, player.serverLevel(), Vec3.atBottomCenterOf(spot)) == null) {
+                if (rivals.call(rival, player.serverLevel(), Spots.footing(player.level(), spot)) == null) {
                     tell(player, "message.projectnemesis.not_now", ChatFormatting.RED);
                 }
             }

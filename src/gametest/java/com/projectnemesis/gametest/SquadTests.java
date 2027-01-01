@@ -27,6 +27,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.scores.PlayerTeam;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
@@ -460,6 +461,27 @@ public final class SquadTests {
         });
     }
 
+    /** All of them want to go through the same door at the same moment. */
+    @GameTest(template = Arena.TEMPLATE, batch = "crowd_at_a_door", timeoutTicks = 400)
+    public static void severalOfThemGetThroughADoor(GameTestHelper helper) {
+        Arena arena = Arena.enter(helper);
+        ServerPlayer ward = arena.player(20, 12, GameType.SURVIVAL);
+        arena.fill(Blocks.STONE_BRICKS, 12, Arena.FLOOR, 1, 12, Arena.FLOOR + 4, 22);
+        arena.fill(Blocks.AIR, 12, Arena.FLOOR, 12, 12, Arena.FLOOR + 1, 12);
+        List<NemesisPlayer> guards = new ArrayList<>();
+        // Two of them stand side by side in front of it, so that each of them pushes the other one against the frame
+        guards.add(arena.nemesis(11.7, 12.22, SWORD));
+        guards.add(arena.nemesis(11.7, 12.78, SWORD));
+        guards.add(arena.nemesis(8, 11.5, SWORD));
+        guards.add(arena.nemesis(8, 13.5, SWORD));
+        squads(arena).command(Group.ALL, Order.about(Duty.GUARD, ward));
+        helper.succeedWhen(() -> {
+            long through = guards.stream().filter(body -> body.getX() > arena.at(13, 0, 0).x).count();
+            arena.check(through == guards.size(), "Only " + through + " of them got through, " + guards.stream().map(SquadTests::state).toList());
+            ProjectNemesis.LOGGER.info("[Measured] Four of them have gone through a door after {} ticks", helper.getTick());
+        });
+    }
+
     /** Too many for him alone, so he has to run. */
     @GameTest(template = Arena.TEMPLATE, batch = "flees_from_mobs", timeoutTicks = 900)
     public static void runsFromMonstersThatAreTooStrong(GameTestHelper helper) {
@@ -545,8 +567,52 @@ public final class SquadTests {
         });
         helper.succeedWhen(() -> {
             arena.check(log[2] > 0, "It is not over yet");
-            arena.check(nemesis.getY() > top.y - 0.6 && nemesis.nemesisBrain().hunter().activity() != Hunter.Activity.HIDING, "He does not come out, " + state(nemesis) + " at " + (nemesis.getY() - top.y));
+            // Perhaps he digs through the side of the hill, that is a good way out as well
+            int surface = arena.level.getHeight(Heightmap.Types.MOTION_BLOCKING, nemesis.getBlockX(), nemesis.getBlockZ());
+            arena.check(nemesis.getY() > surface - 0.6 && nemesis.nemesisBrain().hunter().activity() != Hunter.Activity.HIDING, "He does not come out, " + state(nemesis) + " at " + (nemesis.getY() - top.y));
             ProjectNemesis.LOGGER.info("[Measured] He is out again {} ticks after it was over", helper.getTick() - log[2]);
+            keepLoaded(arena, from, to, false);
+        });
+    }
+
+    /** Some holes are not deep enough. He notices that, and uses the time down there to get healthy again. */
+    @GameTest(template = Arena.TEMPLATE, batch = "hides_deeper", timeoutTicks = 1500)
+    public static void digsDeeperAndHealsIfSomethingReachesHim(GameTestHelper helper) {
+        Arena arena = Arena.enter(helper);
+        Vec3 middle = arena.outside(0, 0);
+        BlockPos base = BlockPos.containing(middle);
+        BlockPos.betweenClosed(base.offset(-9, 0, -9), base.offset(9, 19, 9)).forEach(pos -> arena.level.setBlock(pos, Blocks.DIRT.defaultBlockState(), 2));
+        arena.player(12, 12, GameType.SPECTATOR);
+        Vec3 top = middle.add(0.0, 20.0, 0.0);
+        NemesisPlayer nemesis = arena.nemesis(top, SWORD, new ItemStack(Items.IRON_SHOVEL), new ItemStack(Items.COBBLESTONE, 16), new ItemStack(Items.GOLDEN_APPLE, 2));
+        squads(arena).command(Group.ALL, Order.of(Duty.SURVIVE));
+        Vec3 from = top.add(-150.0, 0.0, 0.0);
+        Vec3 to = top.add(150.0, 0.0, 0.0);
+        keepLoaded(arena, from, to, true);
+        TestWave[] wave = {null};
+        double[] hit = {0.0, 0.0};
+        helper.onEachTick(() -> {
+            if (helper.getTick() == 70) {
+                wave[0] = TestWave.start(arena.level, from, new Vec3(0.4, 0.0, 0.0));
+            }
+            if (wave[0] == null || wave[0].isRemoved()) {
+                return;
+            }
+            wave[0].roll();
+            if (hit[0] == 0.0 && nemesis.getY() < top.y - 4.5 && nemesis.onGround() && !arena.level.getBlockState(nemesis.blockPosition().above(2)).isAir()) {
+                hit[0] = nemesis.getY();
+                hit[1] = helper.getTick();
+                nemesis.hurt(arena.level.damageSources().explosion(null, null), 12.0F);
+            }
+            arena.check(wave[0].ahead(top) > -140.0, "It is over and he is still at " + (nemesis.getY() - top.y) + ", hit at " + (hit[0] - top.y) + ", " + state(nemesis));
+        });
+        helper.succeedWhen(() -> {
+            arena.check(hit[0] != 0.0, "He has not hidden yet, " + state(nemesis));
+            arena.check(nemesis.getY() < hit[0] - 3.5 && nemesis.onGround() && !arena.level.getBlockState(nemesis.blockPosition().above(2)).isAir(),
+                    "He is not any deeper, " + (nemesis.getY() - hit[0]) + ", " + state(nemesis));
+            arena.check(nemesis.getHealth() > 14.0F, "He does not heal himself, " + state(nemesis));
+            ProjectNemesis.LOGGER.info("[Measured] {} ticks after the blow he is {} blocks deeper and has {} health", helper.getTick() - (long) hit[1], hit[0] - nemesis.getY(), nemesis.getHealth());
+            wave[0].discard();
             keepLoaded(arena, from, to, false);
         });
     }

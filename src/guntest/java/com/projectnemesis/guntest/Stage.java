@@ -3,8 +3,8 @@ package com.projectnemesis.guntest;
 import com.projectnemesis.body.NemesisPlayer;
 import com.projectnemesis.rival.Rivals;
 import com.projectnemesis.squad.Duty;
+import com.projectnemesis.squad.GearChoice;
 import com.projectnemesis.squad.Group;
-import com.projectnemesis.squad.Loadout;
 import com.projectnemesis.squad.Order;
 import com.projectnemesis.squad.Squads;
 import net.minecraft.core.BlockPos;
@@ -135,7 +135,7 @@ abstract class Stage {
         List.copyOf(this.squads.all()).forEach(this.squads::remove);
         this.squads.command(Group.ALL, Order.of(Duty.REST));
         this.squads.wake(Group.ALL, true);
-        this.squads.equip(Group.ALL, Loadout.OWN, null);
+        this.squads.equip(Group.ALL, GearChoice.OWN);
         List<Entity> old = new ArrayList<>();
         this.level.getAllEntities().forEach(entity -> {
             if (!(entity instanceof Player)) {

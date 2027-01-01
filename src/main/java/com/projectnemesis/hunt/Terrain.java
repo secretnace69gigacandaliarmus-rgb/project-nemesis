@@ -172,7 +172,8 @@ final class Terrain {
                 flags |= top > 0.2 ? LOW | RAISED : LOW;
             } else {
                 flags |= SOLID;
-                if (top <= 1.0) {
+                boolean upright = state.getBlock() instanceof TrapDoorBlock && state.getValue(TrapDoorBlock.OPEN);
+                if (top <= 1.0 && !upright) {
                     flags |= FLOOR;
                 }
             }

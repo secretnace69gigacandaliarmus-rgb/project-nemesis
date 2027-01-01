@@ -71,29 +71,29 @@ public final class TrickTests {
     @GameTest(template = Arena.TEMPLATE, batch = "trick_throws", timeoutTicks = 900)
     public static void throwsPotionsThatHarm(GameTestHelper helper) {
         Arena arena = Arena.enter(helper);
-        Style style = new Style();
-        Puppet puppet = arena.puppet(18, 12, style, new ItemStack(Items.WOODEN_SWORD));
+        Puppet puppet = arena.puppet(18, 12, new Style(), new ItemStack(Items.WOODEN_SWORD));
         Arena.toughen(puppet);
-        NemesisPlayer body = arena.nemesis(4, 12, SWORD, splash(Potions.STRONG_HARMING), splash(Potions.STRONG_HARMING), splash(Potions.POISON), splash(Potions.HEALING));
-        NemesisConfig.DEBUG.set(true);
-        List<String> broken = new ArrayList<>();
-        Arena.listen(ProjectileImpactEvent.class, event -> {
-            if (event.getProjectile().getOwner() == body) {
-                broken.add(String.format(Locale.ROOT, "%.1f", event.getRayTraceResult().getLocation().distanceTo(puppet.position())));
-            }
-        });
-        int[] burst = {0};
+        float[] given = {0.0F};
         float[] own = {0.0F};
-        Arena.listen(LivingDamageEvent.class, event -> {
-            if (event.getSource().is(DamageTypes.INDIRECT_MAGIC) && event.getSource().getEntity() == body) {
-                burst[0] += event.getEntity() == puppet ? 1 : 0;
-                own[0] += event.getEntity() == body ? event.getAmount() : 0.0F;
-            }
+        List<String> broken = new ArrayList<>();
+        // Nobody can be hurt in the first three seconds after he has joined
+        helper.runAfterDelay(65, () -> {
+            NemesisPlayer body = arena.nemesis(4, 12, SWORD, splash(Potions.STRONG_HARMING), splash(Potions.STRONG_HARMING), splash(Potions.POISON), splash(Potions.HEALING));
+            Arena.listen(ProjectileImpactEvent.class, event -> {
+                if (event.getProjectile().getOwner() == body) {
+                    broken.add(String.format(Locale.ROOT, "%.1f", event.getRayTraceResult().getLocation().distanceTo(puppet.position())));
+                }
+            });
+            Arena.listen(LivingDamageEvent.class, event -> {
+                if (event.getSource().is(DamageTypes.INDIRECT_MAGIC) && event.getSource().getEntity() == body) {
+                    given[0] += event.getEntity() == puppet ? event.getAmount() : 0.0F;
+                    own[0] += event.getEntity() == body ? event.getAmount() : 0.0F;
+                }
+            });
         });
         helper.succeedWhen(() -> {
-            arena.check(burst[0] >= 1, "No potion has hit anybody, they broke so far away: " + broken + ", " + SquadTests.state(body) + ", " + body.getInventory().items.stream().filter(stack -> !stack.isEmpty()).toList());
-            arena.check(own[0] < 6.0F, "He has hurt himself: " + own[0]);
-            NemesisConfig.DEBUG.set(false);
+            arena.check(given[0] > 12.0F, "Both potions should have hit, damage " + given[0] + ", they broke so far away: " + broken);
+            arena.check(own[0] < given[0] * 0.5F, "He has hurt himself: " + own[0] + ", and the other one: " + given[0]);
         });
     }
 

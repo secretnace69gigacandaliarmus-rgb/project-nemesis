@@ -165,7 +165,10 @@ public final class FloorTests {
             tests.add(test("fights_on_" + name, 2600, helper -> fights(helper, name, floor)));
             tests.add(test("follows_on_" + name, 700, helper -> follows(helper, name, floor)));
             tests.add(test("climbs_from_" + name, 900, helper -> climbs(helper, name, floor)));
-            tests.add(test("digs_through_" + name, 900, helper -> digs(helper, name, floor)));
+            if (!name.equals("chests")) {
+                // Nobody loses his things only because one of them was in a hurry, so chests are the only floor he does not dig through
+                tests.add(test("digs_through_" + name, 900, helper -> digs(helper, name, floor)));
+            }
         });
         for (String way : new String[]{"stairs", "slab_steps", "ladder", "ladder_and_trapdoor", "ladder_and_high_trapdoor", "ladder_and_open_trapdoor"}) {
             tests.add(test("house_hunts_" + way, 900, helper -> house(helper, way, false, false)));
@@ -205,17 +208,9 @@ public final class FloorTests {
         int[] stuck = {0};
         helper.onEachTick(() -> {
             clock[0]++;
-            if (name.equals("trapdoors_open") && what.startsWith("climbs")) {
-                NemesisConfig.DEBUG.set(clock[0] > 60 && clock[0] < 400);
-                if (clock[0] > 60 && clock[0] < 400 && clock[0] % 6 == 0) {
-                    ProjectNemesis.LOGGER.info("[Look] {} {} on ground {} working {} holds {}", where(arena, body), body.nemesisBrain().hunter().navigator().ahead().stream().limit(3)
-                            .map(pos -> Vec3.atLowerCornerOf(pos).subtract(arena.at(0, 0, 0))).toList(), body.onGround(), body.nemesisBrain().hunter().navigator().isWorking(), body.getMainHandItem());
-                }
-            }
             stuck[0] = Math.max(stuck[0], body.nemesisBrain().hunter().stuck());
             if (prey.getHealth() < 995.0F || clock[0] >= limit) {
-                note(what, name, (clock[0] >= limit ? "NO, " + where(arena, body) : "after " + clock[0]) + (stuck[0] > 40 ? ", stuck for " + stuck[0] : ""));
-                helper.succeed();
+                finish(helper, what, name, prey.getHealth() < 995.0F, clock[0], where(arena, body) + ", stuck for " + stuck[0]);
             }
         });
     }
@@ -311,8 +306,7 @@ public final class FloorTests {
             boolean there = body.distanceTo(other) < 5.0F && Math.abs(body.getY() - other.getY()) < 1.0;
             if (++clock[0] >= 800 || there) {
                 NemesisConfig.GUARDS_CATCH_UP.set(true);
-                note(leaves ? "leaves a house with" : "follows in a house with", way, there ? "after " + clock[0] : "NO, " + where(arena, body) + ", stuck for " + body.nemesisBrain().hunter().stuck());
-                helper.succeed();
+                finish(helper, leaves ? "leaves a house with" : "follows in a house with", way, there, clock[0], where(arena, body));
             }
         });
     }
@@ -322,8 +316,11 @@ public final class FloorTests {
         return String.format(java.util.Locale.ROOT, "%.2f %.2f %.2f %s", place.x, place.y, place.z, SquadTests.state(body));
     }
 
-    private static void note(String what, String floor, String result) {
-        ProjectNemesis.LOGGER.info("[Floor] {} {}: {}", what, floor, result);
+    /** Writes down how long it took. */
+    private static void finish(GameTestHelper helper, String what, String floor, boolean done, int ticks, String where) {
+        ProjectNemesis.LOGGER.info("[Floor] {} {}: {}", what, floor, done ? "after " + ticks : "NO, " + where);
+        helper.assertTrue(done, "He does not get along here, " + what + " " + floor + ": " + where);
+        helper.succeed();
     }
 
     /** Somebody stands at the other side and waits. */
@@ -352,8 +349,7 @@ public final class FloorTests {
             clock[0]++;
             boolean over = one.isDeadOrDying() || two.isDeadOrDying();
             if (over || clock[0] >= 2400) {
-                note("fights on", name, over ? "after " + clock[0] : "NO, " + where(arena, one) + "; " + where(arena, two));
-                helper.succeed();
+                finish(helper, "fights on", name, over, clock[0], where(arena, one) + "; " + where(arena, two));
             }
         });
     }
@@ -373,8 +369,7 @@ public final class FloorTests {
             }
             boolean there = clock[0] > 40 && body.distanceTo(ward) < 5.0F;
             if (there || clock[0] >= 600) {
-                note("follows on", name, there ? "after " + (clock[0] - 40) : "NO, " + where(arena, body));
-                helper.succeed();
+                finish(helper, "follows on", name, there, clock[0] - 40, where(arena, body));
             }
         });
     }

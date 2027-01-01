@@ -536,7 +536,8 @@ public final class Navigator {
             return;
         }
         if (this.letsPass()) {
-            this.legs.press(-1, 0, false, false, false);
+            // Sneaking, because he does not see what is behind him
+            this.legs.press(-1, 0, false, false, true);
             return;
         }
         this.carryOut(way.get(this.index), hurry, sneak);

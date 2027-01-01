@@ -29,6 +29,8 @@ final class PathFinder {
     /** For every block, and once for climbing out of the water. */
     private static final double RAFT = 14.0;
     private static final double[] FALL = {0.0, 3.0, 5.0, 7.0};
+    /** From higher up it hurts. So many ticks of running around are better than to lose half a heart. */
+    private static final double HURTS = 35.0;
     /** Extra ticks for a jump that ends badly if he misses. */
     private static final double RISK = 14.0;
     private static final int MAX_WATER_FALL = 24;
@@ -54,6 +56,8 @@ final class PathFinder {
     private final double radius;
     private final int limit;
     private final int blocks;
+    /** So many half hearts he may lose on the way by jumping down. */
+    private final int mayLose;
     /** From here on he is close enough to go down to somebody in a cave. Every pit before that would only be a detour. */
     private static final int NEAR = 12;
     /** Around somebody below a lake, the water is of no use. */
@@ -93,6 +97,8 @@ final class PathFinder {
     private int[] level = new int[1024];
     /** He has dug a shaft and is still in it. */
     private boolean[] buried = new boolean[1024];
+    /** Half hearts he has lost up to here by jumping down. */
+    private byte[] lost = new byte[1024];
     private int[] heap = new int[1024];
     private int heapSize;
     private int expanded;
@@ -108,6 +114,7 @@ final class PathFinder {
         this.blocks = NemesisConfig.BUILDING.get() ? blocks : 0;
         this.limit = limit;
         this.patience = patience;
+        this.mayLose = terrain.mayLose();
         this.startY = start.getY();
         this.cover = goal.getY();
         this.index.defaultReturnValue(-1);
@@ -310,9 +317,11 @@ final class PathFinder {
                     if (!hole && (cell & (Terrain.SOLID | Terrain.HARMFUL | Terrain.UNLOADED)) != 0) {
                         break;
                     }
-                    boolean lands = d < FALL.length && t.stands(tx, y - d, tz);
-                    if (lands || (cell & Terrain.WATER) != 0) {
-                        this.offer(tx, y - d, tz, here + body + WALK + (d < FALL.length ? FALL[d] : 5.0 + d), node, Path.Kind.DOWN, used);
+                    boolean water = (cell & Terrain.WATER) != 0;
+                    int harm = water ? 0 : harm(d);
+                    boolean lands = this.lost[node] + harm <= this.mayLose && t.stands(tx, y - d, tz);
+                    if (lands || water) {
+                        this.offer(tx, y - d, tz, here + body + WALK + (d < FALL.length ? FALL[d] : 5.0 + d + harm * HURTS), node, Path.Kind.DOWN, used);
                         break;
                     }
                 }
@@ -338,6 +347,11 @@ final class PathFinder {
                 this.offer(tx, y + 1, tz, here + head + WALK + (wet ? 6.0 : JUMP_UP), node, Path.Kind.UP, used);
             }
         }
+    }
+
+    /** Half hearts somebody loses who falls so far. */
+    private static int harm(int blocks) {
+        return Math.max(0, blocks - FALL.length + 1);
     }
 
     /** Floating on the surface he can build himself a place to stand on, if there is anything the first block can hold on to. */
@@ -551,6 +565,8 @@ final class PathFinder {
         this.placed[node] = (short) used;
         this.dive[node] = (short) diving;
         this.flooded[node] = floods;
+        boolean falls = how == Path.Kind.DOWN && (this.terrain.at(x, y, z) & Terrain.WATER) == 0;
+        this.lost[node] = (byte) (from < 0 ? 0 : this.lost[from] + (falls ? harm(this.ys[from] - y) : 0));
         if (this.place[node] < 0) {
             this.place[node] = this.heapSize;
             this.heap[this.heapSize++] = node;
@@ -573,6 +589,7 @@ final class PathFinder {
         this.flooded = Arrays.copyOf(this.flooded, size);
         this.level = Arrays.copyOf(this.level, size);
         this.buried = Arrays.copyOf(this.buried, size);
+        this.lost = Arrays.copyOf(this.lost, size);
         this.heap = Arrays.copyOf(this.heap, size);
     }
 

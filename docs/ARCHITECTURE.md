@@ -188,7 +188,7 @@ further, by three blocks for every time he is larger than a player.
   defend itself.
 
 Whoever strolls, waits or guards breaks nothing on his way. The path search then treats every wall as if it could not be broken
-(`Navigator.walkTo`), and builds only if there is no other way.
+(`Navigator.walkTo`), and builds only if there is no other way. From a roof without stairs he jumps, up to eight blocks if he is healthy.
 
 ### Survival
 
@@ -265,6 +265,7 @@ and Classics Zero:
 - `Chase` knows the oldest trick of all: somebody runs around a tree, and both are equally fast. It looks at the last six seconds, and if that
   was a circle around something he waits for the other one, or turns back and meets him on the other side. Dancing around each other in an
   open field is an ordinary fight, that is a matter for the network.
+- If two of them want to go through the same door and push each other against its frame, one of them takes a step back.
 - `Hunter.watch` is the last resort: whoever wants to get somewhere but has not moved for eight seconds takes a few steps to the side, after
   twenty seconds also a bodyguard may dig, and after 35 seconds he is put on the next free spot.
 - `Traveler` follows into other dimensions. He uses the portal the player used, looks for one nearby, and if there is none for

@@ -139,7 +139,8 @@ Afterwards all of them do again what they did before.
 **With other mods:** order *Survive* or start a survival game without waves, then let the disaster loose. They do not know any other mod by
 name. They judge monsters by their strength, stay away from places where something has hurt them, and run from large things that
 move without being alive, from rising water and from spreading lava. If something huge is too fast and too wide to get out of its way,
-or if it comes from the sky like hail and meteors, they dig a hole, close it above their heads, and come out again when it is over.
+or if it comes from the sky like hail and meteors, they dig a hole, close it above their heads, heal themselves, dig deeper if something
+reaches them, and come out again when it is over.
 
 ## Director mode
 
@@ -220,19 +221,19 @@ Operators only. Without a name, the first Nemesis is meant.
 Measured in the real game, on GitHub, with every push:
 
 - **Hunting:** 42 players were hidden in a normal world, about 150 blocks away: on the surface, in closed rooms under the ground and the sea,
-  and on towers. He found 41 of them, after 54 seconds on average. On the way to the last one he fell off a mountain.
+  and on towers. He found all of them, after 59 seconds on average.
 - **Learning:** he and the players had iron gear, and his reaction time was held at level 1, so only what he learned makes the
   difference. Against the shield he had an axe from the beginning.
 
 | Opponent | Fights won before | After practicing once | After practicing twice |
 |---|---|---|---|
-| Ravager | 0 of 90 | 15 of 90 | **45 of 90** |
-| Iron golem | 77 of 90 | 89 of 90 | 90 of 90 |
-| Very good player, fast and precise | 87 of 120 | 93 of 120 | |
-| Player behind a shield | 120 of 120 | 120 of 120 | |
-| Player who goes for critical hits | 112 of 120 | 107 of 120 | |
+| Ravager | 0 of 120 | 35 of 120 | **76 of 120** |
+| Iron golem | 107 of 120 | 120 of 120 | 120 of 120 |
+| Very good player, fast and precise | 130 of 160 | 131 of 160 | |
+| Player behind a shield | 158 of 160 | 160 of 160 | |
+| Player who goes for critical hits | 152 of 160 | 154 of 160 | |
 
-These are three test runs added up. Between two practices he fights again and finds out more, for example that a ravager roars at whoever
+These are four test runs added up. Between two practices he fights again and finds out more, for example that a ravager roars at whoever
 blocks its bite. The players in this table are programs, and his instinct already beats most of them: version 1.0 won 49 of 120 fights
 against the very good one before it practiced. There is not much left to learn from them, a practice that does not clearly help is
 forgotten, and small differences are luck. How he does against you is something only you can find out.

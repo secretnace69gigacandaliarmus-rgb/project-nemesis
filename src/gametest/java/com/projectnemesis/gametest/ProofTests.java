@@ -105,8 +105,9 @@ public final class ProofTests {
                 ProjectNemesis.LOGGER.info("[Measured] {} before: {}", name, series[0].result());
                 ProjectNemesis.LOGGER.info("[Measured] {} after {} imagined fights ({} -> {}, guesses {} of the actions): {}", name, profile.dreams,
                         percent(profile.chanceAtFirst), percent(profile.chance), percent(profile.understanding), series[1].result());
-                // If the practice did not help he stays as he was, and then every difference is luck. The rest allows for luck as well.
-                arena.check(profile.chance <= profile.chanceAtFirst || series[1].winRate() > series[0].winRate() - 0.25,
+                // If the practice did not help he stays as he was, and then every difference is luck. The rest allows for luck as well:
+                // without any practice, 54 series of 40 fights against the good player ended with 24 to 36 victories.
+                arena.check(profile.chance <= profile.chanceAtFirst || series[1].winRate() > series[0].winRate() - 0.35,
                         "He got worse: " + series[0].result() + " -> " + series[1].result());
                 helper.succeed();
             }

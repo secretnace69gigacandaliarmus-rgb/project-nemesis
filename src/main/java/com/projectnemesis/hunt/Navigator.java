@@ -65,6 +65,8 @@ public final class Navigator {
     /** Ticks he has spent more or less here, no matter how often he has changed his plans. */
     private Vec3 anchor = Vec3.ZERO;
     private int lingers;
+    /** Until then he takes a step back, so that somebody else gets through the door. */
+    private int politeUntil;
     private int failures;
     /** How often he had to stop because he does not want to break something. */
     private int refusals;
@@ -533,7 +535,28 @@ public final class Navigator {
             this.legs.press(this.player.getRandom().nextBoolean() ? 1 : -1, this.player.getRandom().nextInt(3) - 1, true, false, false);
             return;
         }
+        if (this.letsPass()) {
+            this.legs.press(-1, 0, false, false, false);
+            return;
+        }
         this.carryOut(way.get(this.index), hurry, sneak);
+    }
+
+    /**
+     * Two of them want to go through the same door, and each of them pushes the other one against the frame. So one of them lets the
+     * other one go first.
+     */
+    private boolean letsPass() {
+        int now = this.player.tickCount;
+        if (now >= this.politeUntil && !this.working && this.lingers > 12 && this.lingers % 4 == 0 && this.player.horizontalCollision) {
+            AABB beside = this.player.getBoundingBox().inflate(0.15, 0.0, 0.15);
+            boolean squeezed = this.player.level().getEntitiesOfClass(NemesisPlayer.class, beside, other -> other != this.player && other.isAlive() && other.horizontalCollision
+                    && other.getId() < this.player.getId()).stream().anyMatch(other -> !this.player.nemesisBrain().mission().enemy(other));
+            if (squeezed) {
+                this.politeUntil = now + 12;
+            }
+        }
+        return now < this.politeUntil;
     }
 
     /** What did not work twice will not work the third time. He looks for another way. */

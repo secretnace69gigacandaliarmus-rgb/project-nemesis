@@ -51,6 +51,7 @@ what only a person can judge.
 | Team game, treasure game and survival with waves: countdown, points, a winner, coming back, old orders afterwards | `MatchTests` |
 | Boss fight: everybody against the giant, also those from his own team, nobody hurts another one, afterwards he is as he was | `MatchTests`, `PhotoClient` |
 | Treasure games with 1 to 5 on each side: both teams attack and defend, and both score | `WarTests`, looked at by hand |
+| A guard gets down from a roof without breaking it, and several of them get through a door at once | `MatchTests`, `SquadTests` |
 | Every click and every button of the Commander, every command, and nonsense sent by a broken client | `ToolTests` |
 | Teams, orders, treasures and the switch survive a restart, worlds of version 1.0 still work | `SquadTests`, `server-test.sh` |
 | Two of them with shields finish their fight instead of circling around each other | `ShieldArmTest`, `MeasureTests` |

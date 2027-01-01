@@ -148,6 +148,28 @@ public final class MatchTests {
         });
     }
 
+    /** Guards break nothing, also not the roof they stand on. If there is no other way down they jump, even if it hurts a little. */
+    @GameTest(template = Arena.TEMPLATE, batch = "down_from_a_roof", timeoutTicks = 500)
+    public static void aGuardJumpsDownFromARoof(GameTestHelper helper) {
+        Arena arena = Arena.enter(helper);
+        arena.player(2, 2, GameType.CREATIVE);
+        Squads squads = SquadTests.squads(arena);
+        Squad guards = squads.create();
+        int roof = Arena.FLOOR + 6;
+        arena.fill(Blocks.STONE_BRICKS, 5, Arena.FLOOR, 5, 9, roof - 1, 9);
+        NemesisPlayer guard = arena.nemesis(arena.at(7.5, roof, 7.5), SWORD, new ItemStack(Items.IRON_PICKAXE));
+        squads.join(guard.rival(), guards);
+        chest(arena, 18, 12, guards);
+        squads.command(Group.of(guards), Order.of(Duty.PROTECT));
+        helper.succeedWhen(() -> {
+            arena.check(guard.onGround() && guard.getY() < arena.at(0, Arena.FLOOR, 0).y + 1.0, "He is still up there, " + SquadTests.state(guard) + " at " + guard.position().subtract(arena.at(0, 0)));
+            arena.check(guard.isAlive() && guard.getHealth() > 14.0F, "It has hurt him too much, " + SquadTests.state(guard));
+            for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(5, Arena.FLOOR, 5), new BlockPos(9, roof - 1, 9))) {
+                arena.check(helper.getBlockState(pos).is(Blocks.STONE_BRICKS), "He has broken the house");
+            }
+        });
+    }
+
     /** The thief dies on his way. Then the treasure lies on the ground until somebody touches it. */
     @GameTest(template = Arena.TEMPLATE, batch = "comes_back", timeoutTicks = 2400)
     public static void aDroppedTreasureIsBroughtBack(GameTestHelper helper) {

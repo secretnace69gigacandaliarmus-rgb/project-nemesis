@@ -27,6 +27,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.scores.PlayerTeam;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
@@ -460,6 +461,27 @@ public final class SquadTests {
         });
     }
 
+    /** All of them want to go through the same door at the same moment. */
+    @GameTest(template = Arena.TEMPLATE, batch = "crowd_at_a_door", timeoutTicks = 400)
+    public static void severalOfThemGetThroughADoor(GameTestHelper helper) {
+        Arena arena = Arena.enter(helper);
+        ServerPlayer ward = arena.player(20, 12, GameType.SURVIVAL);
+        arena.fill(Blocks.STONE_BRICKS, 12, Arena.FLOOR, 1, 12, Arena.FLOOR + 4, 22);
+        arena.fill(Blocks.AIR, 12, Arena.FLOOR, 12, 12, Arena.FLOOR + 1, 12);
+        List<NemesisPlayer> guards = new ArrayList<>();
+        // Two of them stand side by side in front of it, so that each of them pushes the other one against the frame
+        guards.add(arena.nemesis(11.7, 12.22, SWORD));
+        guards.add(arena.nemesis(11.7, 12.78, SWORD));
+        guards.add(arena.nemesis(8, 11.5, SWORD));
+        guards.add(arena.nemesis(8, 13.5, SWORD));
+        squads(arena).command(Group.ALL, Order.about(Duty.GUARD, ward));
+        helper.succeedWhen(() -> {
+            long through = guards.stream().filter(body -> body.getX() > arena.at(13, 0, 0).x).count();
+            arena.check(through == guards.size(), "Only " + through + " of them got through, " + guards.stream().map(SquadTests::state).toList());
+            ProjectNemesis.LOGGER.info("[Measured] Four of them have gone through a door after {} ticks", helper.getTick());
+        });
+    }
+
     /** Too many for him alone, so he has to run. */
     @GameTest(template = Arena.TEMPLATE, batch = "flees_from_mobs", timeoutTicks = 900)
     public static void runsFromMonstersThatAreTooStrong(GameTestHelper helper) {
@@ -545,7 +567,9 @@ public final class SquadTests {
         });
         helper.succeedWhen(() -> {
             arena.check(log[2] > 0, "It is not over yet");
-            arena.check(nemesis.getY() > top.y - 0.6 && nemesis.nemesisBrain().hunter().activity() != Hunter.Activity.HIDING, "He does not come out, " + state(nemesis) + " at " + (nemesis.getY() - top.y));
+            // Perhaps he digs through the side of the hill, that is a good way out as well
+            int surface = arena.level.getHeight(Heightmap.Types.MOTION_BLOCKING, nemesis.getBlockX(), nemesis.getBlockZ());
+            arena.check(nemesis.getY() > surface - 0.6 && nemesis.nemesisBrain().hunter().activity() != Hunter.Activity.HIDING, "He does not come out, " + state(nemesis) + " at " + (nemesis.getY() - top.y));
             ProjectNemesis.LOGGER.info("[Measured] He is out again {} ticks after it was over", helper.getTick() - log[2]);
             keepLoaded(arena, from, to, false);
         });

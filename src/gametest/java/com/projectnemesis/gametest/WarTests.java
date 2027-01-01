@@ -67,7 +67,8 @@ public final class WarTests {
             boolean wall = y < 0 || y == 3 || (dx == 5 || dz == 5) && !door;
             BlockState state = wall ? Blocks.STONE_BRICKS.defaultBlockState() : Blocks.AIR.defaultBlockState();
             if (!wall && !door && y == 0) {
-                state = dx == 4 || dz == 4 ? Blocks.STONE_SLAB.defaultBlockState() : Blocks.RED_CARPET.defaultBlockState();
+                // Not behind the doors: nobody gets up a slab while his head is below a door frame
+                state = dx == 4 && dz > 0 || dz == 4 ? Blocks.STONE_SLAB.defaultBlockState() : Blocks.RED_CARPET.defaultBlockState();
             }
             arena.level.setBlock(pos, state, 2 | 16);
         }

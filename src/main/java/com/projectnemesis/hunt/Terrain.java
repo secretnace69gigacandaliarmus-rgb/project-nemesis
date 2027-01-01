@@ -11,6 +11,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.AbstractBannerBlock;
 import net.minecraft.world.level.block.BedBlock;
@@ -111,6 +112,11 @@ final class Terrain {
         this.treasures = Squads.get(level.getServer()).treasures().places(level);
         this.known.defaultReturnValue(-1);
         this.digging.defaultReturnValue(-2.0);
+    }
+
+    /** Half hearts he gives away for a short way down. Whoever may dig does not need that, and whoever is weak stays up there. */
+    int mayLose() {
+        return this.digs || this.player == null ? 0 : Mth.clamp((int) (this.player.getHealth() / 3.0F) - 1, 0, 5);
     }
 
     /** Nobody goes through this block, whatever it looks like. */

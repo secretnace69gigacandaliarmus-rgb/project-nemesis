@@ -23,7 +23,8 @@ final class NameTags {
         }
         pose.pushPose();
         pose.scale(1.0F / size, 1.0F / size, 1.0F / size);
-        pose.translate(0.0F, player.getNameTagOffsetY(), 0.0F);
+        // Above the head of a giant it needs more room, because one looks up at him
+        pose.translate(0.0F, player.getBbHeight() + 0.5F * Math.max(1.0F, size), 0.0F);
         pose.mulPose(minecraft.getEntityRenderDispatcher().cameraOrientation());
         pose.scale(-0.025F, -0.025F, 0.025F);
         Matrix4f matrix = pose.last().pose();

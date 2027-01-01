@@ -35,8 +35,8 @@ public final class Directors {
     /** Where a player has left off, kept with the player himself so nothing is lost after a crash. */
     private static final String MEMORY = ProjectNemesis.MOD_ID + "_director";
     private static final int STATE_TICKS = 4;
-    /** The client can only take over the view of somebody it knows. Right after a long way this takes a moment. */
-    private static final int[] REMIND_AFTER = {3, 10, 25, 50};
+    /** The client can only take over the view of somebody it knows. After a long way this takes a moment, so it is told again and again. */
+    private static final int REMIND_TICKS = 10;
 
     private static final class Session {
         /** Through whose eyes he looks, null if he flies around himself. */
@@ -176,22 +176,30 @@ public final class Directors {
             session.since = -1;
             return;
         }
-        if (player.getCamera() != body) {
-            if (session.since >= 0) {
-                // He has pressed the key for sneaking, like everywhere else in the game
-                this.watch(player, null);
-                return;
-            }
-            player.setCamera(body);
+        boolean sees = player.getCamera() == body;
+        if (!sees && session.since >= 0) {
+            // He has pressed the key for sneaking, like everywhere else in the game
+            this.watch(player, null);
+            return;
+        }
+        if (!sees || body.level() != player.level()) {
+            lookThrough(player, body);
             session.since = 0;
         }
         session.since++;
-        for (int after : REMIND_AFTER) {
-            if (session.since == after) {
-                player.connection.send(new ClientboundSetCameraPacket(body));
-            }
+        if (session.since == 3 || session.since % REMIND_TICKS == 0) {
+            player.connection.send(new ClientboundSetCameraPacket(body));
         }
         ModNetwork.sendToPlayer(player, WatchPacket.of(body, session.memory));
+    }
+
+    /** Also if he is in another dimension, or has just gone through a portal. */
+    private static void lookThrough(ServerPlayer player, NemesisPlayer body) {
+        if (body.level() != player.level()) {
+            // On the way to another dimension the game forgets through whose eyes somebody looks, so first he goes there
+            player.teleportTo(body.serverLevel(), body.getX(), body.getY(), body.getZ(), body.getYRot(), body.getXRot());
+        }
+        player.setCamera(body);
     }
 
     // ------------------------------------------------------------------ Every tick

@@ -360,12 +360,13 @@ public class CommanderScreen extends Screen {
         this.all("Teams").forEach(team -> teams.add(team.getInt("Id")));
         this.addRenderableWidget(CycleButton.<Integer>builder(this::teamName).withValues(teams).withInitialValue(teams.contains(one.getInt("Team")) ? one.getInt("Team") : 0)
                 .withTooltip(value -> tip("team"))
-                .create(this.left + SIDE_X, this.top + y + 23, SIDE_WIDTH, BUTTON, text("team"), (button, value) -> this.send(Action.JOIN, data -> {
+                .create(this.left + SIDE_X, this.top + y + 23, HALF, BUTTON, text("team"), (button, value) -> this.send(Action.JOIN, data -> {
                     data.putUUID("Nemesis", id);
                     data.putInt("Team", value);
                 })));
-        this.button(Component.empty().append(text("gear")).append(": ").append(gearName(one)), SIDE_X, y + 46, HALF, tip("gear"), this::openGear);
-        this.button("inventory", SIDE_X + HALF + 3, y + 46, HALF, () -> this.send(Action.INVENTORY, data -> data.putUUID("Nemesis", id))).active = one.contains("Health");
+        this.button("inventory", SIDE_X + HALF + 3, y + 23, HALF, () -> this.send(Action.INVENTORY, data -> data.putUUID("Nemesis", id))).active = one.contains("Health");
+        // Starter kits can have long names
+        this.button(Component.empty().append(text("gear")).append(": ").append(gearName(one)), SIDE_X, y + 46, SIDE_WIDTH, tip("gear"), this::openGear);
         this.button(awake ? text("switch_off") : text("switch_on"), SIDE_X, y + 69, HALF, tip("switch_off"), () -> this.send(Action.WAKE, data -> {
             data.putString("Group", Group.one(id).write());
             data.putBoolean("On", !awake);

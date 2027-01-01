@@ -32,6 +32,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -265,6 +266,42 @@ public final class DirectorTests {
                 .thenIdle(3)
                 .thenExecute(() -> press(player, DirectorPacket.Action.LEAVE, tag -> { }))
                 .thenExecute(() -> arena.check(player.getCamera() == player && player.isCreative(), "His eyes are still somewhere else"))
+                .thenSucceed();
+    }
+
+    /** He is in another dimension, and then he goes through a portal. Whoever looks through his eyes goes along. */
+    @GameTest(template = Arena.TEMPLATE, batch = "director_portal", timeoutTicks = 600)
+    public static void theViewGoesThroughThePortal(GameTestHelper helper) {
+        Arena arena = Arena.enter(helper);
+        ServerLevel nether = arena.server().getLevel(Level.NETHER);
+        if (nether == null) {
+            ProjectNemesis.LOGGER.warn("[Measured] This test world has no Nether");
+            helper.succeed();
+            return;
+        }
+        Directors directors = directors(arena);
+        ServerPlayer player = director(arena, 12, 12);
+        NemesisPlayer body = arena.nemesis(6, 6, Duels.IRON);
+        Arena.toughen(body);
+        SquadTests.squads(arena).command(Group.ALL, Order.of(Duty.REST));
+        body.handleInsidePortal(body.blockPosition());
+        body.setPortalCooldown();
+        body.changeDimension(nether);
+        arena.check(body.level() == nether && player.level() == arena.level, "He has not gone to the Nether");
+        press(player, DirectorPacket.Action.WATCH, about(body));
+        Runnable looks = () -> arena.check(player.getCamera() == body && player.level() == body.level() && body.rival().id().equals(directors.watching(player)),
+                "He does not see through his eyes in " + body.level().dimension().location());
+        helper.startSequence()
+                .thenWaitUntil(looks)
+                .thenIdle(15)
+                .thenExecute(looks)
+                .thenExecute(() -> body.teleportTo(arena.level, arena.at(6, 6).x, arena.at(6, 6).y, arena.at(6, 6).z, 0.0F, 0.0F))
+                .thenExecute(() -> arena.check(body.level() == arena.level, "He has not come back"))
+                .thenWaitUntil(looks)
+                .thenIdle(15)
+                .thenExecute(looks)
+                .thenExecute(() -> press(player, DirectorPacket.Action.LEAVE, tag -> { }))
+                .thenExecute(() -> arena.check(player.getCamera() == player && player.isCreative() && !directors.directs(player), "He does not get out of it"))
                 .thenSucceed();
     }
 

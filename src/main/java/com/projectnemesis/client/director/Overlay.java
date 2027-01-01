@@ -205,7 +205,7 @@ final class Overlay {
             double half = body == null ? 0.3 : body.getBbWidth() * 0.5;
             DirectorClient.VIEW.box(graphics, new AABB(place.x - half, place.y, place.z - half, place.x + half, place.y + height, place.z + half).inflate(0.06), 0xB0000000 | color, 1.0F);
         }
-        WorldView.Spot spot = DirectorClient.VIEW.project(place.add(0.0, height + 0.45, 0.0));
+        WorldView.Spot spot = DirectorClient.VIEW.project(place.add(0.0, height + Math.max(0.45, height * 0.25), 0.0));
         if (spot == null) {
             return;
         }

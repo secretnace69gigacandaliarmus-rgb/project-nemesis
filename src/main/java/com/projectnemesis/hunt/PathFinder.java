@@ -306,7 +306,8 @@ final class PathFinder {
                 // Down over the edge
                 for (int d = 1; d <= MAX_WATER_FALL; d++) {
                     int cell = t.at(tx, y - d, tz);
-                    if ((cell & (Terrain.SOLID | Terrain.HARMFUL | Terrain.UNLOADED)) != 0) {
+                    boolean hole = (cell & (Terrain.HATCH | Terrain.OPEN)) == (Terrain.HATCH | Terrain.OPEN);
+                    if (!hole && (cell & (Terrain.SOLID | Terrain.HARMFUL | Terrain.UNLOADED)) != 0) {
                         break;
                     }
                     boolean lands = d < FALL.length && t.stands(tx, y - d, tz);
@@ -326,7 +327,7 @@ final class PathFinder {
             }
         }
         // Up one block. Whoever hangs above the end of a ladder or a vine cannot jump.
-        boolean jumps = firm || wet || (t.at(x, y, z) & (Terrain.CLIMB | Terrain.LOW)) != 0;
+        boolean jumps = firm || wet || (t.at(x, y, z) & (Terrain.CLIMB | Terrain.LOW | Terrain.RUNG)) != 0;
         if (jumps && (feet & Terrain.FLOOR) != 0 && (feet & Terrain.HARMFUL) == 0 && (wet || t.jumpsTo(x, y, z, tx, y + 1, tz))) {
             double head = dives ? t.clearDiving(tx, y + 1, tz) + t.clearDiving(tx, y + 2, tz) + t.clearDiving(x, y + 2, z)
                     : t.clear(tx, y + 1, tz) + t.clear(tx, y + 2, tz) + t.clear(x, y + 2, z);
@@ -413,7 +414,7 @@ final class PathFinder {
     private void upwards(int node, int x, int y, int z, boolean wet, boolean firm, int used) {
         Terrain t = this.terrain;
         double here = this.cost[node];
-        boolean climbs = (t.at(x, y, z) & Terrain.CLIMB) != 0;
+        boolean climbs = (t.at(x, y, z) & (Terrain.CLIMB | Terrain.RUNG)) != 0;
         if (climbs || wet) {
             double head = t.through(x, y + 2, z);
             int next = t.at(x, y + 1, z);
@@ -422,7 +423,7 @@ final class PathFinder {
                 this.offer(x, y + 1, z, here + head + 6.0, node, climbs ? Path.Kind.CLIMB : Path.Kind.SWIM, used);
             }
         }
-        if (firm && !wet && used < this.blocks && this.canBuildUp(x, y, z)) {
+        if (firm && !wet && used < this.blocks && this.canBuildUp(node, x, y, z)) {
             // A slab or a carpet has to go first, otherwise there is no room for the block under his feet
             double head = t.clear(x, y + 2, z) + (this.parent[node] < 0 ? t.clear(x, y, z) : 0.0) + t.sweep(x, y, z) + t.lift(x, y + 2, z);
             if (head < Terrain.IMPOSSIBLE) {
@@ -431,10 +432,12 @@ final class PathFinder {
         }
     }
 
-    /** From honey or deep snow nobody jumps high enough, and nobody needs a tower that is higher than his goal and everything around it. */
-    private boolean canBuildUp(int x, int y, int z) {
+    /** From honey or deep snow nobody jumps high enough, a glass pane is too thin, and nobody needs a tower that is higher than his goal and everything around it. */
+    private boolean canBuildUp(int node, int x, int y, int z) {
         Terrain t = this.terrain;
-        if (t.feet(x, y, z) < -0.2 || (t.at(x, y - 1, z) & Terrain.STICKY) != 0) {
+        int how = this.kind[node];
+        boolean onHisOwn = how == Path.Kind.PILLAR.ordinal() || how == Path.Kind.BRIDGE.ordinal() || how == Path.Kind.RAFT.ordinal();
+        if (!onHisOwn && (t.feet(x, y, z) < -0.2 || (t.at(x, y - 1, z) & (Terrain.STICKY | Terrain.NARROW)) != 0)) {
             return false;
         }
         if (y <= this.goal.getY()) {

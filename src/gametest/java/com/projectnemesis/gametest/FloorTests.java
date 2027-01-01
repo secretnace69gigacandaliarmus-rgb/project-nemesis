@@ -14,6 +14,7 @@ import net.minecraft.gametest.framework.GameTestGenerator;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.TestFunction;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -33,6 +34,7 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 
 /** Everything people build floors of. He has to get along on all of them: run, hunt, follow and fight. */
@@ -53,6 +55,14 @@ public final class FloorTests {
 
     private static Floor ground(BlockState state) {
         return (arena, x, z, random) -> set(arena, x, 1, z, state);
+    }
+
+    /** Here it matters where the small things are, so there are several layouts. */
+    private static final Set<String> SCATTERED = Set.of("slabs_on_blocks", "slabs_and_blocks", "slabs_here_and_there", "carpets_on_fences", "stairs_mixed", "trapdoors_open", "tables",
+            "panes", "cobwebs", "furniture");
+
+    private static Floor elsewhere(Floor floor, int layout) {
+        return (arena, x, z, random) -> floor.lay(arena, x, z, RandomSource.create(Mth.getSeed(x, layout, z)));
     }
 
     /** So much higher than the floor of the arena everything is built. */
@@ -169,11 +179,20 @@ public final class FloorTests {
                 // Nobody loses his things only because one of them was in a hurry, so chests are the only floor he does not dig through
                 tests.add(test("digs_through_" + name, 900, helper -> digs(helper, name, floor)));
             }
+            for (int layout = 1; layout <= 3 && SCATTERED.contains(name); layout++) {
+                Floor other = elsewhere(floor, layout);
+                tests.add(test("hunts_on_" + name + "_" + layout, 700, helper -> hunts(helper, name, other)));
+                tests.add(test("follows_on_" + name + "_" + layout, 700, helper -> follows(helper, name, other)));
+                tests.add(test("climbs_from_" + name + "_" + layout, 900, helper -> climbs(helper, name, other)));
+            }
         });
-        for (String way : new String[]{"stairs", "slab_steps", "ladder", "ladder_and_trapdoor", "ladder_and_high_trapdoor", "ladder_and_open_trapdoor"}) {
-            tests.add(test("house_hunts_" + way, 900, helper -> house(helper, way, false, false)));
-            tests.add(test("house_follows_" + way, 900, helper -> house(helper, way, true, false)));
-            tests.add(test("house_leaves_" + way, 900, helper -> house(helper, way, true, true)));
+        // He never walks exactly the same way twice, and at a ladder every inch matters
+        for (int round = 1; round <= 3; round++) {
+            for (String way : new String[]{"stairs", "slab_steps", "ladder", "ladder_and_trapdoor", "ladder_and_high_trapdoor", "ladder_and_open_trapdoor"}) {
+                tests.add(test("house_hunts_" + way + "_" + round, 900, helper -> house(helper, way, false, false)));
+                tests.add(test("house_follows_" + way + "_" + round, 900, helper -> house(helper, way, true, false)));
+                tests.add(test("house_leaves_" + way + "_" + round, 900, helper -> house(helper, way, true, true)));
+            }
         }
         return tests;
     }

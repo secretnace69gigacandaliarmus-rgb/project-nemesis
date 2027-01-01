@@ -229,6 +229,13 @@ final class Arena {
         return puppet;
     }
 
+    /** As full as somebody who has just come back from the dead. */
+    static void feed(ServerPlayer player) {
+        player.getFoodData().setFoodLevel(20);
+        player.getFoodData().setSaturation(5.0F);
+        player.getFoodData().setExhaustion(0.0F);
+    }
+
     /** Has far more health than anybody can take away in one test. */
     static void toughen(ServerPlayer player) {
         player.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000.0);

@@ -59,6 +59,10 @@ final class Terrain {
     /** A trapdoor of wood. It opens by hand, and then there is room for somebody who goes straight up or down. */
     static final int HATCH = 1 << 13;
     static final int OPEN = 1 << 14;
+    /** A trapdoor right above a ladder that looks the same way. Once it is open, the ladder goes on through it. */
+    static final int RUNG = 1 << 15;
+    /** One can stand on it, but it is as thin as a glass pane, so nobody builds a tower on it. */
+    static final int NARROW = 1 << 23;
     /** From here on the height of its upper side is kept, in sixteenths of a block. */
     private static final int TOP_SHIFT = 16;
     private static final int TOP_MASK = 31;
@@ -174,7 +178,7 @@ final class Terrain {
                 flags |= SOLID;
                 boolean upright = state.getBlock() instanceof TrapDoorBlock && state.getValue(TrapDoorBlock.OPEN);
                 if (top <= 1.0 && !upright) {
-                    flags |= FLOOR;
+                    flags |= topArea(shape, top) < 0.3 ? FLOOR | NARROW : FLOOR;
                 }
             }
         }
@@ -191,8 +195,18 @@ final class Terrain {
         }
         if (isHatch(state)) {
             flags |= HATCH | (state.getValue(TrapDoorBlock.OPEN) ? OPEN | panel(state).get2DDataValue() << PANEL_SHIFT : 0);
+            if (this.player != null && state.setValue(TrapDoorBlock.OPEN, true).isLadder(this.level, this.cursor.set(x, y, z), this.player)) {
+                flags |= RUNG;
+            }
         }
         return flags;
+    }
+
+    /** How much room there is on the highest part of it, 1 for a whole block. */
+    private static double topArea(VoxelShape shape, double top) {
+        double[] area = {0.0};
+        shape.forAllBoxes((x0, y0, z0, x1, y1, z1) -> area[0] += y1 > top - 0.01 ? (x1 - x0) * (z1 - z0) : 0.0);
+        return area[0];
     }
 
     /** A chest, a furnace or something similar of another mod. Nobody loses his things only because one of them was in a hurry. */

@@ -452,8 +452,8 @@ public final class NemesisBrain {
         }
         boolean armed = this.armed();
         if (gap < 3.2 * 3.2) {
-            // Close, but there may be a wall or the edge of a roof in between
-            return o.sees || o.direct || hits;
+            // Close, but there may be something in between that he can neither walk nor hit over
+            return o.direct || hits || o.sees && gap < 2.9 * 2.9;
         }
         return o.direct || (o.sees || this.fighting && o == this.target && armed) && (armed || this.body.hands().backpack().kit().canShoot());
     }
@@ -494,13 +494,14 @@ public final class NemesisBrain {
             return;
         }
         boolean stuck = this.body.position().distanceToSqr(this.lastSpot) < 0.6 && this.target != null
-                && this.me.distanceFrom(this.target.state.x, this.target.state.y, this.target.state.z) > 3.6
+                // Just out of his reach
+                && this.target.entity.getBoundingBox().distanceToSqr(this.body.getEyePosition()) > 2.9 * 2.9
                 && (this.combat.choice().move != 0 || !this.target.direct)
                 // With a gun he may stand still as long as he has something to shoot at
                 && !(this.target.sees && this.armed());
         this.noProgress = stuck ? this.noProgress + 1 : 0;
         this.lastSpot = this.body.position();
-        if (this.noProgress >= (this.target != null && !this.target.direct ? 4 : 2)) {
+        if (this.noProgress >= 2) {
             this.walkInstead = 70;
             this.noProgress = 0;
         }

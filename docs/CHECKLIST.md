@@ -41,7 +41,7 @@ what only a person can judge.
 | Off: does not move, cannot be hurt, is ignored by monsters. On: hunts again. Alone, by team, for everybody | `SquadTests`, `server-test.sh` |
 | Starter kits: making, changing, renaming, copying, deleting and giving them, for everybody, a team or a single one. His inventory can be changed at once | `KitTests`, `PhotoClient` |
 | Drinks potions before a fight, throws harmful ones and hits, knows that the undead are different, gets onto a tower with a pearl, holds his totem when it gets dangerous | `TrickTests` |
-| Director mode: in and out with game mode and place, also after a crash. Their point of view, also after they have died. Placing, moving, drawn paths, another body, treasures, bases. Nobody without rights, and nonsense does no harm | `DirectorTests` |
+| Director mode: in and out with game mode and place, also after a crash. Their point of view, also after they have died or gone through a portal. Placing, moving, drawn paths, another body, treasures, bases. Nobody without rights, and nonsense does no harm | `DirectorTests` |
 | The same with the mouse and the keys of a real client: select, draw a path, drag and bend it, sliders, menus, his view | `PhotoClient` |
 | A giant and somebody half as large find their way and fight | `DirectorTests` |
 | Steals a treasure with everything in it, guards it, brings it back. Explosions, logging out and dying cannot destroy it | `MatchTests` |

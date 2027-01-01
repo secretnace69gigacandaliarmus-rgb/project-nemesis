@@ -75,6 +75,7 @@ public final class Hunter {
     private final NemesisBrain brain;
     private final Navigator navigator;
     private final Traveler traveler;
+    private final Chase chase;
     private Activity activity = Activity.WAITING;
     @Nullable
     private ItemEntity wanted;
@@ -101,6 +102,7 @@ public final class Hunter {
         this.brain = brain;
         this.navigator = new Navigator(player);
         this.traveler = new Traveler(player, this.navigator);
+        this.chase = new Chase(player, this.navigator);
     }
 
     public Activity activity() {
@@ -110,10 +112,15 @@ public final class Hunter {
     public void fighting() {
         this.activity = Activity.FIGHTING;
         this.stalked = 0;
+        this.chase.over();
     }
 
     public Navigator navigator() {
         return this.navigator;
+    }
+
+    public Chase chase() {
+        return this.chase;
     }
 
     /** For how many ticks he has wanted to get somewhere without moving at all. */
@@ -316,6 +323,10 @@ public final class Hunter {
     // ------------------------------------------------------------------ Getting there
 
     private void approach(LivingEntity prey, Approach approach) {
+        if (this.chase.act(prey)) {
+            this.activity = Activity.HUNTING;
+            return;
+        }
         double distance = this.player.distanceTo(prey);
         switch (approach) {
             case AMBUSH -> {

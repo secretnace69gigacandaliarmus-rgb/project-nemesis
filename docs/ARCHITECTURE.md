@@ -257,6 +257,12 @@ and Classics Zero:
   has to take it away first. Cobwebs and powder snow count as walls. Trapdoors are opened by hand.
 - `Navigator` walks the path: sprinting, jumping, leaping over gaps, climbing, doors, digging with the right tool. In deep water he
   swims with the sprint key like a player and comes up to breathe.
+- Beside a ladder, an open door or an open trapdoor there are only two tenths of a block more room than a player needs, so there he aims
+  for the middle of what is left. An open trapdoor right above a ladder is climbed through, like in the game.
+- He counts how long he has been at the same place, and not how old his plan is: whoever hunts somebody who runs around makes a new plan
+  twice per second, and every one of them looks fresh. What did not work twice he avoids for 40 seconds, unless there is no other way.
+- `Chase` knows the oldest trick of all: somebody runs around a tree, and both are equally fast. It looks at the last six seconds, and if that
+  was a circle he waits for the other one, or turns back and meets him on the other side.
 - `Hunter.watch` is the last resort: whoever wants to get somewhere but has not moved for eight seconds takes a few steps to the side, after
   twenty seconds also a bodyguard may dig, and after 35 seconds he is put on the next free spot.
 - `Traveler` follows into other dimensions. He uses the portal the player used, looks for one nearby, and if there is none for
@@ -329,7 +335,7 @@ everywhere, also in the player list. Links to private networks are refused.
 | Guns | `tools/gun-test.sh <jars>` | the finished jar with the real gun mod on a real Forge server: every gun, targets, team battles, a horde |
 | Client | `./gradlew runPhotoClient` | plays against him, measures his reach on the screen, clicks through the editor and the commander |
 | Measuring | `./gradlew runGameTestServer -Pmeasure` | not a test: repeats fights between equals, fleeing and a crowd, and writes down how long everything takes |
-| Floors | `./gradlew runGameTestServer -Psuite=floors` | hunting, following, fighting, climbing and digging on 36 kinds of floors, and in houses with stairs, ladders and trapdoors |
+| Floors | `./gradlew runGameTestServer -Psuite=floors` | hunting, following, fighting, climbing and digging on 36 kinds of floors, and in houses with stairs, ladders and trapdoors. Everything that leaves room for luck runs several times |
 | Treasure games | `./gradlew runGameTestServer -Psuite=war` | not a test: 18 games with 1 to 5 on each side, who did what, how long somebody was stuck |
 
 GitHub runs all of them for every push, except the measuring and the treasure games. Screenshots and the jar end up on the branch `test-results`.

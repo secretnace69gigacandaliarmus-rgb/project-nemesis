@@ -16,6 +16,7 @@ what only a person can judge.
 | Goes around walls, digs into closed rooms, opens doors, bridges lava, climbs towers, also in the sea | `BodyTests` |
 | Gets along on 36 kinds of floors, from slabs, carpets and stairs to beds, trapdoors and cobwebs: hunting, following, fighting, building up and digging down. Uses stairs, ladders and trapdoors in houses | `FloorTests` |
 | Swims with the sprint key and comes up to breathe | `BodyTests` |
+| Catches somebody who runs around a pillar all the time, and two of them never run after each other forever | `BodyTests`, `FloorTests` |
 | Follows into the Nether | `LifeTests` |
 | Beats zombies, skeletons, a vindicator, and measures how they fight | `BrainTests` |
 | Mobs without attack values stay unknown, bosses are recognized | `BrainTests` |
@@ -26,6 +27,7 @@ what only a person can judge.
 | Several players are never mixed up, bosses are remembered, damaged data does not stop anything | `MemoryTest` |
 | Dies, drops only what he has collected, comes back with his memory | `LifeTests` |
 | Leaves with the last player, goes on where he was | `LifeTests`, `server-test.sh` |
+| Bodies he has left behind do not stay in the memory of the server | `LifeTests` |
 | Brings the same gear as his prey, and an axe against somebody who hides behind a shield | `LifeTests`, `PhotoClient` |
 | Eats, picks up only what helps him, and gives up what he cannot reach | `BodyTests`, `LifeTests` |
 | Players can sleep although he does not | `LifeTests` |

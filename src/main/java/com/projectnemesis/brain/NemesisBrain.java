@@ -19,6 +19,7 @@ import com.projectnemesis.brain.plan.Strategist;
 import com.projectnemesis.brain.sense.StateReader;
 import com.projectnemesis.brain.sense.Surveyor;
 import com.projectnemesis.config.NemesisConfig;
+import com.projectnemesis.hunt.Chase;
 import com.projectnemesis.hunt.Hunter;
 import com.projectnemesis.rival.Rival;
 import com.projectnemesis.squad.Captain;
@@ -158,6 +159,7 @@ public final class NemesisBrain {
         this.mission.tick();
         this.perceive();
         this.judge();
+        this.outwit();
         if (this.playsATrick()) {
             this.combat.rest();
         } else if (this.fighting && this.target != null) {
@@ -363,6 +365,7 @@ public final class NemesisBrain {
                 ProjectNemesis.LOGGER.info("{} fights {}", this.body.getGameProfile().getName(), best.key);
             }
             best.approach = this.approach;
+            this.walkInstead = 0;
         }
         if (!fight && this.fighting) {
             this.body.hands().stopUsing();
@@ -370,6 +373,23 @@ public final class NemesisBrain {
         this.fighting = fight;
         this.target = best;
         this.planApproach();
+    }
+
+    /** Somebody runs in circles around a tree or a house. Running after him leads nowhere. */
+    private void outwit() {
+        LivingEntity runner = this.mission.runs() ? null : this.prey;
+        Chase chase = this.hunter.chase();
+        chase.watch(runner);
+        Opponent o = runner == null ? null : this.opponents.get(runner.getId());
+        if (o == null || this.walkInstead > 0 || this.body.isUsingItem() || this.armed() || this.now - o.lastContact < 15 || this.body.distanceTo(runner) < 3.4F
+                || !chase.circles()) {
+            return;
+        }
+        this.walkInstead = chase.outwit(runner);
+        this.fighting = false;
+        if (NemesisConfig.DEBUG.get()) {
+            ProjectNemesis.LOGGER.info("{} sees that {} runs in circles and tries something else for {} ticks", this.body.getGameProfile().getName(), o.key, this.walkInstead);
+        }
     }
 
     /** How urgent it is to deal with somebody. */

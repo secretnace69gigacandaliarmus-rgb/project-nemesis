@@ -290,6 +290,31 @@ public final class BodyTests {
                 + (nemesis.getX() - arena.at(0, 0).x) + ", " + nemesis.nemesisBrain().hunter().activity()));
     }
 
+    /** Somebody runs around a pillar, as fast as he is. Whoever only runs after him never gets him. */
+    @GameTest(template = Arena.TEMPLATE, batch = "around_a_pillar", timeoutTicks = 2400)
+    public static void runningAroundAPillarDoesNotHelp(GameTestHelper helper) {
+        Arena arena = Arena.enter(helper);
+        double radius = 3.2;
+        arena.fill(Blocks.BEDROCK, 11, Arena.FLOOR, 11, 13, Arena.FLOOR + 3, 13);
+        ServerPlayer player = arena.player(12.5 + radius, 12.5, GameType.SURVIVAL);
+        Arena.toughen(player);
+        arena.nemesis(12.5 - radius, 12.5, SWORD);
+        int[] clock = {0};
+        int[] hits = {0};
+        float[] before = {player.getHealth()};
+        helper.onEachTick(() -> {
+            double angle = ++clock[0] * Rules.SPRINT_SPEED / radius;
+            arena.move(player, arena.at(12.5 + Math.cos(angle) * radius, 12.5 + Math.sin(angle) * radius));
+            hits[0] += player.getHealth() < before[0] - 0.5F ? 1 : 0;
+            before[0] = player.getHealth();
+            if (hits[0] >= 5) {
+                ProjectNemesis.LOGGER.info("[Measured] Hit somebody who runs around a pillar five times in {} ticks", clock[0]);
+                helper.succeed();
+            }
+            arena.check(clock[0] < 2300, "He has hit him only " + hits[0] + " times");
+        });
+    }
+
     @GameTest(template = Arena.TEMPLATE, batch = "opens_doors", timeoutTicks = 500)
     public static void opensADoor(GameTestHelper helper) {
         Arena arena = Arena.enter(helper);

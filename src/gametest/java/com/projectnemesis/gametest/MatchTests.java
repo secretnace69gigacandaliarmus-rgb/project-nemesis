@@ -21,6 +21,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -394,7 +395,12 @@ public final class MatchTests {
         arena.check(Match.start(squads, new Match.Rules(Match.Mode.SURVIVAL, 5, 0, false, Group.ALL, "no_such_mod:no_such_mob", false), null) != null, "There is no such mob");
         arena.check(squads.match() == null, "Something has started");
         start(arena, new Match.Rules(Match.Mode.SURVIVAL, 5, 0, false, Group.ALL, "minecraft:zombie", false));
+        Mob late = arena.spawn(EntityType.ZOMBIE, 12, 12);
+        arena.check(squads.mayBeThere(late), "An ordinary zombie may not stay");
+        late.addTag("projectnemesis_wave");
+        arena.check(squads.mayBeThere(late), "It belongs to this game");
         squads.stopMatch();
+        arena.check(late.isRemoved() && !squads.mayBeThere(late), "A monster of a game stays after its end");
         helper.succeed();
     }
 }

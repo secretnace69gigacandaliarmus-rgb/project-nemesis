@@ -9,6 +9,7 @@ import com.projectnemesis.kit.Kits;
 import com.projectnemesis.networking.ModNetwork;
 import com.projectnemesis.rival.Rivals;
 import com.projectnemesis.rival.StarterGear;
+import com.projectnemesis.squad.Match;
 import com.projectnemesis.squad.Squads;
 import com.projectnemesis.squad.Treasure;
 import com.projectnemesis.squad.Treasures;
@@ -214,6 +215,15 @@ public final class WorldEvents {
     public static void onTotem(LivingUseTotemEvent event) {
         if (event.getSource().getEntity() instanceof NemesisPlayer nemesis) {
             nemesis.nemesisBrain().sawTotem(event.getEntity());
+        }
+    }
+
+    /** A monster that came with a wave, and its land was unloaded in the meantime. If the game is over, it does not come back. */
+    @SubscribeEvent
+    public static void onReturn(EntityJoinLevelEvent event) {
+        if (event.loadedFromDisk() && Match.cameWithAGame(event.getEntity()) && event.getLevel() instanceof ServerLevel level && level.getServer().overworld() != null
+                && !Squads.get(level.getServer()).mayBeThere(event.getEntity())) {
+            event.setCanceled(true);
         }
     }
 

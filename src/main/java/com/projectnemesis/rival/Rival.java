@@ -213,6 +213,11 @@ public final class Rival {
         this.awake = awake;
     }
 
+    /** He has used something of what he has brought along. Until then it changes when his prey changes its gear. */
+    public void opened() {
+        this.fresh = false;
+    }
+
     /** What is different about his body right now. */
     public Physique physique() {
         return this.disguise != null ? this.disguise : this.physique;

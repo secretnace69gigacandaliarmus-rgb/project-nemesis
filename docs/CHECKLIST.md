@@ -14,6 +14,7 @@ what only a person can judge.
 | Comes from 300 blocks away through land nobody else keeps loaded | `BodyTests` |
 | Finds players in hills, forests, caves and on towers of a normal world | `WildTests` |
 | Goes around walls, digs into closed rooms, opens doors, bridges lava, climbs towers, also in the sea | `BodyTests` |
+| Gets along on slabs, carpets, stairs, snow, rails, beds, trapdoors, cobwebs and 25 other floors: hunting, following, fighting, building up and digging down. Uses stairs, ladders and trapdoors in houses | `FloorTests` |
 | Swims with the sprint key and comes up to breathe | `BodyTests` |
 | Follows into the Nether | `LifeTests` |
 | Beats zombies, skeletons, a vindicator, and measures how they fight | `BrainTests` |
@@ -38,9 +39,16 @@ what only a person can judge.
 | Bodyguards keep monsters, players and other Nemesis away, stay close, catch up after a teleport, and break neither houses nor village paths | `SquadTests` |
 | Several players are hunted one after the other, players can join teams | `SquadTests` |
 | Off: does not move, cannot be hurt, is ignored by monsters. On: hunts again. Alone, by team, for everybody | `SquadTests`, `server-test.sh` |
+| Starter kits: making, changing, renaming, copying, deleting and giving them, for everybody, a team or a single one. His inventory can be changed at once | `KitTests`, `PhotoClient` |
+| Drinks potions before a fight, throws harmful ones and hits, knows that the undead are different, gets onto a tower with a pearl, holds his totem when it gets dangerous | `TrickTests` |
+| Director mode: in and out with game mode and place, also after a crash. Their point of view, also after they have died. Placing, moving, drawn paths, another body, treasures, bases. Nobody without rights, and nonsense does no harm | `DirectorTests` |
+| The same with the mouse and the keys of a real client: select, draw a path, drag and bend it, sliders, menus, his view | `PhotoClient` |
+| A giant and somebody half as large find their way and fight | `DirectorTests` |
 | Steals a treasure with everything in it, guards it, brings it back. Explosions, logging out and dying cannot destroy it | `MatchTests` |
 | Runs from lava, from monsters that are too strong and out of the way of a wave; hides in the ground if it is too wide | `SquadTests`, `survival-test.sh` |
 | Team game, treasure game and survival with waves: countdown, points, a winner, coming back, old orders afterwards | `MatchTests` |
+| Boss fight: everybody against the giant, also those from his own team, nobody hurts another one, afterwards he is as he was | `MatchTests`, `PhotoClient` |
+| Treasure games with 1 to 5 on each side: both teams attack and defend, and both score | `WarTests`, looked at by hand |
 | Every click and every button of the Commander, every command, and nonsense sent by a broken client | `ToolTests` |
 | Teams, orders, treasures and the switch survive a restart, worlds of version 1.0 still work | `SquadTests`, `server-test.sh` |
 | Two of them with shields finish their fight instead of circling around each other | `ShieldArmTest`, `MeasureTests` |
@@ -57,11 +65,20 @@ what only a person can judge.
 - [ ] Let two teams with guns fight in a place with cover, a village for example.
 - [ ] Start a survival game and then a disaster from another mod. Do they run in a way that makes sense?
 - [ ] Mark a chest in your base, order one team to protect it and another one to steal it.
+- [ ] Press K while two teams fight for their treasures, and look through the eyes of somebody who carries one.
+- [ ] Draw a path for a bodyguard around your house and let it start again at the end.
+- [ ] Make a starter kit from the items of your favorite mod.
+- [ ] Start a boss fight and take part in survival mode.
 
 ## Known limits
 
 - He does not mine, craft or trade to get better gear. He copies yours, uses what you give him and picks up better things.
-- He does not use ender pearls, boats, elytra, beds or crystals as weapons.
+- He does not use boats or elytra, and no beds, crystals, buckets or TNT as weapons.
+- What a modded item does when it is used he does not know. He uses weapons, armor, food, potions, blocks and tools of other mods, because
+  the game itself says what they are.
+- A giant plans his way as if he were as large as a player, so he sometimes gets stuck at a low ceiling for a moment and then digs.
+- His hand in director mode is drawn by the renderer of the game. If a mod draws its items in its own way and fails there, the view goes on
+  without the hand.
 - He has to hold his breath: a room more than about 20 blocks below the surface of the sea is out of his reach.
 - Attacks he has never seen, like the sonic boom of a Warden, hit him at least once. Practice does not include special effects of
   modded bosses, only damage, reach, rhythm, projectiles, area attacks and speed.

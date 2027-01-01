@@ -25,6 +25,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.BossEvent;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
@@ -684,6 +685,26 @@ public final class Match {
             this.squads.treasures().all().forEach(this.squads.treasures()::bringHome);
         }
         this.squads.rivals().comeBackSoon(this.fighters.keySet());
+    }
+
+    public static boolean cameWithAGame(Entity entity) {
+        return Waves.isFromAWave(entity);
+    }
+
+    /**
+     * Somebody is there again because his land was loaded.
+     *
+     * @return false for a monster of a game that is over. It has no business here anymore.
+     */
+    static boolean mayBeThere(@Nullable Match match, Entity entity) {
+        if (!cameWithAGame(entity)) {
+            return true;
+        }
+        if (match == null || match.waves == null) {
+            return false;
+        }
+        match.waves.comesBack((Mob) entity);
+        return true;
     }
 
     private void tell(Component text) {

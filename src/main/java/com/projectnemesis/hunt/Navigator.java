@@ -14,6 +14,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.level.block.SupportType;
 import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -421,7 +422,7 @@ public final class Navigator {
 
     private boolean reached(Path.Step step, double tolerance) {
         boolean built = step.kind() == Path.Kind.PILLAR || step.kind() == Path.Kind.BRIDGE || step.kind() == Path.Kind.RAFT;
-        if (built && this.floorMissing(step.pos().below())) {
+        if (built && !this.carries(step.pos().below())) {
             // Jumping through this place is not the same as standing there
             return false;
         }
@@ -713,6 +714,12 @@ public final class Navigator {
         Level level = this.player.level();
         var shape = level.getBlockState(pos).getCollisionShape(level, pos);
         return !shape.isEmpty() && shape.max(Direction.Axis.Y) > 0.2 && shape.max(Direction.Axis.Y) <= 0.6;
+    }
+
+    /** Whether somebody can stand in the middle of its upper side. An open trapdoor is something, but no floor. */
+    private boolean carries(BlockPos pos) {
+        Level level = this.player.level();
+        return level.getBlockState(pos).isFaceSturdy(level, pos, Direction.UP, SupportType.CENTER);
     }
 
     private boolean floorMissing(BlockPos pos) {

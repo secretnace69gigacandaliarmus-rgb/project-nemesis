@@ -616,7 +616,7 @@
   "role.projectnemesis.fetch": "picks the treasure up",
   "role.projectnemesis.intercept": "stops the thief",
   "role.projectnemesis.recover": "gets their own back",
-  "route.projectnemesis.carry_on": "carry on as before",
+  "route.projectnemesis.carry_on": "carry on",
   "route.projectnemesis.loop": "start again",
   "route.projectnemesis.stay": "stay there",
   "skin.projectnemesis.error.bad_file_name": "This is not a valid file name.",

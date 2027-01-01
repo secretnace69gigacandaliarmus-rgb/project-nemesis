@@ -102,6 +102,7 @@ final class Arena {
         arena.level.setDayTime(6000);
         NemesisConfig.DIFFICULTY.set(NemesisConfig.Difficulty.NORMAL);
         NemesisConfig.LEARNING.set(false);
+        NemesisConfig.DEBUG.set(false);
         NemesisConfig.HUNTING.set(true);
         NemesisConfig.DIGGING.set(true);
         NemesisConfig.BUILDING.set(true);

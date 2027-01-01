@@ -21,9 +21,14 @@ import net.minecraft.world.item.alchemy.PotionUtils;
 import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraftforge.event.entity.ProjectileImpactEvent;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 
 /** He uses everything a kit can contain: potions to drink and to throw, ender pearls, and totems. */
 @GameTestHolder(ProjectNemesis.MOD_ID)
@@ -70,6 +75,13 @@ public final class TrickTests {
         Puppet puppet = arena.puppet(18, 12, style, new ItemStack(Items.WOODEN_SWORD));
         Arena.toughen(puppet);
         NemesisPlayer body = arena.nemesis(4, 12, SWORD, splash(Potions.STRONG_HARMING), splash(Potions.STRONG_HARMING), splash(Potions.POISON), splash(Potions.HEALING));
+        NemesisConfig.DEBUG.set(true);
+        List<String> broken = new ArrayList<>();
+        Arena.listen(ProjectileImpactEvent.class, event -> {
+            if (event.getProjectile().getOwner() == body) {
+                broken.add(String.format(Locale.ROOT, "%.1f", event.getRayTraceResult().getLocation().distanceTo(puppet.position())));
+            }
+        });
         int[] burst = {0};
         float[] own = {0.0F};
         Arena.listen(LivingDamageEvent.class, event -> {
@@ -79,8 +91,9 @@ public final class TrickTests {
             }
         });
         helper.succeedWhen(() -> {
-            arena.check(burst[0] >= 1, "No potion has hit anybody: " + SquadTests.state(body) + ", " + body.getInventory().items.stream().filter(stack -> !stack.isEmpty()).toList());
+            arena.check(burst[0] >= 1, "No potion has hit anybody, they broke so far away: " + broken + ", " + SquadTests.state(body) + ", " + body.getInventory().items.stream().filter(stack -> !stack.isEmpty()).toList());
             arena.check(own[0] < 6.0F, "He has hurt himself: " + own[0]);
+            NemesisConfig.DEBUG.set(false);
         });
     }
 
@@ -88,6 +101,8 @@ public final class TrickTests {
     @GameTest(template = Arena.TEMPLATE, batch = "trick_undead", timeoutTicks = 900)
     public static void knowsWhatPotionsDoToTheUndead(GameTestHelper helper) {
         Arena arena = Arena.enter(helper);
+        // Without a real player in the world he would not be there either
+        arena.player(2, 2, GameType.CREATIVE);
         NemesisPlayer body = arena.nemesis(4, 12, SWORD, splash(Potions.STRONG_HARMING), splash(Potions.STRONG_HEALING), splash(Potions.STRONG_HEALING));
         Zombie zombie = arena.spawn(EntityType.ZOMBIE, 19, 12);
         zombie.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(60.0);
@@ -107,6 +122,7 @@ public final class TrickTests {
     @GameTest(template = Arena.TEMPLATE, batch = "trick_pearl", timeoutTicks = 700)
     public static void throwsAPearlToSomebodyOnATower(GameTestHelper helper) {
         Arena arena = Arena.enter(helper);
+        NemesisConfig.DEBUG.set(true);
         NemesisConfig.DIGGING.set(false);
         NemesisConfig.BUILDING.set(false);
         arena.fill(Blocks.BEDROCK, 15, 2, 11, 18, 8, 14);

@@ -498,8 +498,12 @@ public final class Hands {
     public void touch(BlockPos pos) {
         Vec3 center = Vec3.atCenterOf(pos);
         Vec3 way = this.player.getEyePosition().subtract(center);
+        boolean sneaked = this.player.isShiftKeyDown();
+        // On a ladder he sneaks to stay where he is, and then the thing in his hand would come first
+        this.player.setShiftKeyDown(false);
         InteractionResult result = this.player.gameMode.useItemOn(this.player, this.player.level(), this.player.getMainHandItem(),
                 InteractionHand.MAIN_HAND, new BlockHitResult(center, Direction.getNearest(way.x, way.y, way.z), pos, false));
+        this.player.setShiftKeyDown(sneaked);
         if (result.shouldSwing()) {
             this.player.swing(InteractionHand.MAIN_HAND);
         }

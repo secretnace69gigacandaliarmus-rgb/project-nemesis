@@ -528,6 +528,11 @@ public final class Squads {
         this.changed();
     }
 
+    /** Whether somebody may be in the world whose land has just been loaded. Monsters of a game leave together with it. */
+    public boolean mayBeThere(Entity entity) {
+        return Match.mayBeThere(this.match, entity);
+    }
+
     /** Ends the running game without a winner. */
     public void stopMatch() {
         if (this.match != null) {

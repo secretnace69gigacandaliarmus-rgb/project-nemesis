@@ -11,8 +11,8 @@ import javax.annotation.Nullable;
 
 /**
  * Whoever runs around a tree is never caught by somebody who only runs after him, because both are equally fast. And two
- * Nemesis who do that to each other would go on forever. So he remembers where the other one has run, and if that is a circle he
- * waits for him, or turns back and meets him on the other side.
+ * Nemesis who do that to each other would go on forever. So he remembers where the other one has run, and if that is a circle
+ * around something he waits for him, or turns back and meets him on the other side.
  */
 public final class Chase {
     private static final double CLOSE = 12.0;
@@ -59,7 +59,10 @@ public final class Chase {
         }
     }
 
-    /** Whether he runs around something all the time, and not only around him. */
+    /**
+     * Whether he runs around something all the time. Somebody who dances around him in an open field does not count: that is an ordinary
+     * fight, and whoever stops in the middle of it loses.
+     */
     public boolean circles() {
         for (int look : LOOKS) {
             if (look >= this.known) {
@@ -73,10 +76,17 @@ public final class Chase {
             }
             if (way > LONG_ENOUGH && this.places[look].subtract(this.places[0]).horizontalDistance() < way * CIRCLE) {
                 this.middle = sum.scale(1.0 / (look + 1));
-                return this.player.position().subtract(this.middle).horizontalDistance() > 1.5;
+                return this.player.position().subtract(this.middle).horizontalDistance() > 1.5 && this.standsInTheWay();
             }
         }
         return false;
+    }
+
+    /** A wall, a hole or the like is between him and the other side of the circle, so he cannot simply cut the corner. */
+    private boolean standsInTheWay() {
+        Vec3 from = this.player.position();
+        Vec3 across = this.middle.subtract(from).multiply(2.0, 0.0, 2.0);
+        return new Surveyor(this.player.level()).runsFree(from, from.add(across)) < across.horizontalDistance() - 1.0;
     }
 
     /** Thinks of something. Returns how long it takes at most, in ticks. */

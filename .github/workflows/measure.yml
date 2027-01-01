@@ -100,5 +100,6 @@ jobs:
           WORLD: ${{ matrix.world || 'flat' }}
         run: |
           tools/survival-test.sh build/libs/projectnemesis-*.jar build/guntest/projectnemesis-guntest-*.jar others/*.jar || true
-          grep GunTest run-survival-test/server.log | cut -c1-600 | head -200
-          grep -n "ERROR\|Exception" run-survival-test/server.log | head -40
+          grep GunTest run-survival-test/server.log | cut -c1-600 | head -200 || true
+          grep -n "ERROR\|Exception" run-survival-test/server.log | head -40 || true
+          test -f run-survival-test/survivaltest.txt

@@ -14,6 +14,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.animal.Animal;
@@ -242,7 +243,8 @@ public final class Hunter {
             this.player.legs().press(0, 0, true, false, false);
         }
         if (post.activity() == Activity.HIDING) {
-            if (this.player.tickCount % 10 != 0 || Shelter.close(this.player)) {
+            boolean closing = this.player.tickCount % 10 == 0 && !Shelter.close(this.player);
+            if (!closing && !(Shelter.isClosed(this.player) && this.recover())) {
                 this.lookAround();
             }
         } else if (post.activity() == Activity.STEALING && post.look() != null && post.radius() <= 2.0) {
@@ -455,6 +457,22 @@ public final class Hunter {
         this.activity = Activity.EATING;
         this.navigator.stop();
         this.player.legs().stand();
+        this.player.hands().use(slot);
+        return true;
+    }
+
+    /** In his hole nobody disturbs him. So he heals himself and eats, and does not wait for the next blow. */
+    private boolean recover() {
+        if (this.player.isUsingItem()) {
+            return true;
+        }
+        Backpack backpack = this.player.hands().backpack();
+        float health = this.player.getHealth() / this.player.getMaxHealth();
+        boolean bad = health < 0.6F && backpack.hasMedicine() && !this.player.hasEffect(MobEffects.REGENERATION);
+        int slot = bad ? backpack.heal() : health < 1.0F && this.player.getFoodData().needsFood() ? backpack.food() : Backpack.NONE;
+        if (slot == Backpack.NONE) {
+            return false;
+        }
         this.player.hands().use(slot);
         return true;
     }

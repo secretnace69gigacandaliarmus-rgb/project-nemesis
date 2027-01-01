@@ -551,6 +551,48 @@ public final class SquadTests {
         });
     }
 
+    /** Some holes are not deep enough. He notices that, and uses the time down there to get healthy again. */
+    @GameTest(template = Arena.TEMPLATE, batch = "hides_deeper", timeoutTicks = 1500)
+    public static void digsDeeperAndHealsIfSomethingReachesHim(GameTestHelper helper) {
+        Arena arena = Arena.enter(helper);
+        Vec3 middle = arena.outside(0, 0);
+        BlockPos base = BlockPos.containing(middle);
+        BlockPos.betweenClosed(base.offset(-9, 0, -9), base.offset(9, 19, 9)).forEach(pos -> arena.level.setBlock(pos, Blocks.DIRT.defaultBlockState(), 2));
+        arena.player(12, 12, GameType.SPECTATOR);
+        Vec3 top = middle.add(0.0, 20.0, 0.0);
+        NemesisPlayer nemesis = arena.nemesis(top, SWORD, new ItemStack(Items.IRON_SHOVEL), new ItemStack(Items.COBBLESTONE, 16), new ItemStack(Items.GOLDEN_APPLE, 2));
+        squads(arena).command(Group.ALL, Order.of(Duty.SURVIVE));
+        Vec3 from = top.add(-150.0, 0.0, 0.0);
+        Vec3 to = top.add(150.0, 0.0, 0.0);
+        keepLoaded(arena, from, to, true);
+        TestWave[] wave = {null};
+        double[] hit = {0.0, 0.0};
+        helper.onEachTick(() -> {
+            if (helper.getTick() == 70) {
+                wave[0] = TestWave.start(arena.level, from, new Vec3(0.4, 0.0, 0.0));
+            }
+            if (wave[0] == null || wave[0].isRemoved()) {
+                return;
+            }
+            wave[0].roll();
+            if (hit[0] == 0.0 && nemesis.getY() < top.y - 4.5 && nemesis.onGround() && !arena.level.getBlockState(nemesis.blockPosition().above(2)).isAir()) {
+                hit[0] = nemesis.getY();
+                hit[1] = helper.getTick();
+                nemesis.hurt(arena.level.damageSources().explosion(null, null), 12.0F);
+            }
+            arena.check(wave[0].ahead(top) > -140.0, "It is over and he is still at " + (nemesis.getY() - top.y) + ", hit at " + (hit[0] - top.y) + ", " + state(nemesis));
+        });
+        helper.succeedWhen(() -> {
+            arena.check(hit[0] != 0.0, "He has not hidden yet, " + state(nemesis));
+            arena.check(nemesis.getY() < hit[0] - 3.5 && nemesis.onGround() && !arena.level.getBlockState(nemesis.blockPosition().above(2)).isAir(),
+                    "He is not any deeper, " + (nemesis.getY() - hit[0]) + ", " + state(nemesis));
+            arena.check(nemesis.getHealth() > 14.0F, "He does not heal himself, " + state(nemesis));
+            ProjectNemesis.LOGGER.info("[Measured] {} ticks after the blow he is {} blocks deeper and has {} health", helper.getTick() - (long) hit[1], hit[0] - nemesis.getY(), nemesis.getHealth());
+            wave[0].discard();
+            keepLoaded(arena, from, to, false);
+        });
+    }
+
     /** Close to the edge of its way he runs instead. */
     @GameTest(template = Arena.TEMPLATE, batch = "runs_from_wave", timeoutTicks = 1500)
     public static void runsOutOfTheWayOfAWave(GameTestHelper helper) {

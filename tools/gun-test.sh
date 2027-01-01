@@ -18,7 +18,12 @@ cp "${JARS[@]}" mods/
 ls -l mods
 echo "Installing Forge $FORGE"
 curl -fsSL --retry 3 -o installer.jar "https://maven.minecraftforge.net/net/minecraftforge/forge/$FORGE/forge-$FORGE-installer.jar"
-java -jar installer.jar --installServer > install.log 2>&1 || { tail -n 40 install.log; exit 1; }
+for try in 1 2 3; do
+    java -jar installer.jar --installServer > install.log 2>&1 && break
+    [ "$try" = 3 ] && { tail -n 40 install.log; exit 1; }
+    echo "A download was interrupted, trying again"
+    sleep 15
+done
 echo "eula=true" > eula.txt
 cat > server.properties <<'PROPERTIES'
 level-type=minecraft\:flat

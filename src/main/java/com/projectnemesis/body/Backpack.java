@@ -213,6 +213,12 @@ public final class Backpack {
         return this.heal != NONE ? this.heal : this.food;
     }
 
+    /** He has something that heals at once, and not only food. */
+    public boolean hasMedicine() {
+        this.refresh();
+        return this.heal != NONE;
+    }
+
     public int food() {
         this.refresh();
         return this.food;

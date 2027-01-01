@@ -15,7 +15,7 @@ For Minecraft **1.20.1** with **Forge 47**. No other mod, no account and no inte
 - **He is a player.** Same size, same speed, 20 health, hunger, the sounds of a player, a name in the player list. No extra
   reach, no extra damage.
 - **He finds you everywhere.** He knows where you are at any distance and in any dimension, and he keeps his own land loaded. Walls
-  get dug through, ravines get bridged, towers get climbed.
+  get dug through, ravines get bridged, towers get climbed. If you run around a tree, he waits for you on the other side.
 - **He uses what he has.** Shield, bow, golden apples, potions to drink and to throw, ender pearls, and a totem when it gets dangerous.
 - **He learns.** He watches how you fight, builds a copy of you in his head and fights about 1500 times against it. The same goes for
   every mob and every boss he meets, also from other mods.

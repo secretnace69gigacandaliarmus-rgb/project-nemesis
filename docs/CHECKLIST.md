@@ -47,7 +47,7 @@ what only a person can judge.
 | The same with the mouse and the keys of a real client: select, draw a path, drag and bend it, sliders, menus, his view | `PhotoClient` |
 | A giant and somebody half as large find their way and fight | `DirectorTests` |
 | Steals a treasure with everything in it, guards it, brings it back. Explosions, logging out and dying cannot destroy it | `MatchTests` |
-| Runs from lava, from monsters that are too strong and out of the way of a wave; hides in the ground if it is too wide | `SquadTests`, `survival-test.sh` |
+| Runs from lava, from monsters that are too strong and out of the way of a wave; hides in the ground if it is too wide, digs deeper if something reaches him there, and heals himself | `SquadTests`, `survival-test.sh` |
 | Team game, treasure game and survival with waves: countdown, points, a winner, coming back, old orders afterwards | `MatchTests` |
 | Boss fight: everybody against the giant, also those from his own team, nobody hurts another one, afterwards he is as he was | `MatchTests`, `PhotoClient` |
 | Treasure games with 1 to 5 on each side: both teams attack and defend, and both score | `WarTests`, looked at by hand |

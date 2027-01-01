@@ -213,10 +213,16 @@ public final class Survivor {
         }
         boolean inside = source.is(DamageTypeTags.IS_DROWNING) || source.is(DamageTypeTags.IS_FIRE) && !source.is(DamageTypes.ON_FIRE) || source.is(DamageTypeTags.IS_FREEZING)
                 || source.is(DamageTypes.IN_WALL);
-        if (inside && this.shelter != null && this.shelter.reached(this.body)) {
-            // Water, lava or sand has come in. Everything else would be worse outside.
-            this.shelter = null;
-            this.noShelterBefore = now + 20 * 40;
+        if (this.shelter != null && this.shelter.reached(this.body)) {
+            if (inside) {
+                // Water, lava or sand has come in. Everything else would be worse outside.
+                this.shelter = null;
+                this.noShelterBefore = now + 20 * 40;
+            } else if (!source.is(DamageTypes.ON_FIRE)) {
+                // Not deep enough
+                Shelter deeper = this.shelter.deeper(this.body);
+                this.shelter = deeper == null ? this.shelter : deeper;
+            }
         }
         this.lastHarm = now;
         if (this.harms.size() < 40) {
@@ -273,7 +279,8 @@ public final class Survivor {
         double danger = this.danger(level, here, strange);
         boolean nowhereSafe = this.falling(strange) || this.hurtEverywhere(now);
         if (now >= this.noShelterBefore && (danger >= ALARM && this.cannotEscape(strange) || nowhereSafe)) {
-            this.shelter = Shelter.below(this.body, Math.max(200.0, this.timeLeft(strange)));
+            boolean craters = strange.stream().anyMatch(this::crashesDown);
+            this.shelter = Shelter.below(this.body, Math.max(craters ? 400.0 : 200.0, this.timeLeft(strange)), craters);
             if (this.shelter != null) {
                 this.refuge = null;
                 this.hiddenAt = now;
@@ -331,13 +338,16 @@ public final class Survivor {
     private boolean falling(List<Strange> strange) {
         int small = 0;
         for (Strange thing : strange) {
-            double away = thing.where.subtract(this.body.position()).horizontalDistance();
-            if (thing.falls() && thing.huge && away < 110.0) {
+            if (this.crashesDown(thing)) {
                 return true;
             }
-            small += thing.falls() && away < 45.0 ? 1 : 0;
+            small += thing.falls() && thing.where.subtract(this.body.position()).horizontalDistance() < 45.0 ? 1 : 0;
         }
         return small >= 2 && this.body.tickCount - this.lastHarm < 20 * 90;
+    }
+
+    private boolean crashesDown(Strange thing) {
+        return thing.huge && thing.falls() && thing.where.subtract(this.body.position()).horizontalDistance() < 110.0;
     }
 
     /** He was hurt at several places in a short time, so running does not help. */

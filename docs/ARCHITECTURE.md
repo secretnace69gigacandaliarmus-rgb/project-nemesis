@@ -205,9 +205,10 @@ Whoever strolls, waits or guards breaks nothing on his way. The path search then
 He rates 48 places around him, together with the way there, and runs to the best one. If there is none and somebody is right behind him,
 he turns around and fights.
 
-If something huge is too fast for him to leave its lane in time, or if things fall from the sky, he hides in the ground (`Shelter`): eight
-blocks down, a block above his head, and up again when nothing dangerous is left. A hole that turns out to be a bad idea is given up at
-once.
+If something huge is too fast for him to leave its lane in time, or if things fall from the sky, he hides in the ground (`Shelter`): twelve
+blocks down, eighteen if it makes craters, a block above his head, and up again when nothing dangerous is left. If something reaches him in
+there, he digs deeper, and while he waits he eats and heals himself. A hole that turns out to be a bad idea, because water or fire comes
+in, is given up at once.
 
 Running only helps against somebody who is slower. So he remembers how fast each kind of monster has come at him, and stands his ground
 against those who are as fast as he is, unless they are far too many. If the first of them is well ahead of the others, he turns around
@@ -262,7 +263,8 @@ and Classics Zero:
 - He counts how long he has been at the same place, and not how old his plan is: whoever hunts somebody who runs around makes a new plan
   twice per second, and every one of them looks fresh. What did not work twice he avoids for 40 seconds, unless there is no other way.
 - `Chase` knows the oldest trick of all: somebody runs around a tree, and both are equally fast. It looks at the last six seconds, and if that
-  was a circle he waits for the other one, or turns back and meets him on the other side.
+  was a circle around something he waits for the other one, or turns back and meets him on the other side. Dancing around each other in an
+  open field is an ordinary fight, that is a matter for the network.
 - `Hunter.watch` is the last resort: whoever wants to get somewhere but has not moved for eight seconds takes a few steps to the side, after
   twenty seconds also a bodyguard may dig, and after 35 seconds he is put on the next free spot.
 - `Traveler` follows into other dimensions. He uses the portal the player used, looks for one nearby, and if there is none for

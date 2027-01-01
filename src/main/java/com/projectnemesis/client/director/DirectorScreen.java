@@ -1410,6 +1410,7 @@ public class DirectorScreen extends Screen {
         Overlay.draw(graphics, partialTick, this.chosen, allWays && watching == null);
         this.drawPointer(graphics);
         if (watching != null) {
+            HisView.drawCrosshair(graphics, this.width, this.height);
             HisView.drawBelt(graphics, this.width, this.height - 14);
             HisView.drawKeys(graphics, this.leftSide() + 6, this.height - 66);
             this.drawThoughts(graphics, watching);

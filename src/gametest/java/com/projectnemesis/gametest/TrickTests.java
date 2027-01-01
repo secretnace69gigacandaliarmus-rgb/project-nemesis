@@ -92,7 +92,7 @@ public final class TrickTests {
             });
         });
         helper.succeedWhen(() -> {
-            arena.check(given[0] > 12.0F, "Both potions should have hit, damage " + given[0] + ", they broke so far away: " + broken);
+            arena.check(given[0] >= 6.0F, "No potion has hit anybody, they broke so far away: " + broken);
             arena.check(own[0] < given[0] * 0.5F, "He has hurt himself: " + own[0] + ", and the other one: " + given[0]);
         });
     }

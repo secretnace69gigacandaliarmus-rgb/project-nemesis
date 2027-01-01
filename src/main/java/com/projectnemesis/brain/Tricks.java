@@ -69,7 +69,9 @@ final class Tricks {
     /** From here on he takes a potion into his hand and runs until he is close enough to throw it. */
     private static final double POTION_RANGE = 14.0;
     /** What only works for a moment may break closer to him, because he gets much less of it than whoever is hit. */
-    private static final double NEAREST_BLAST = 2.6;
+    private static final double NEAREST_BLAST = 2.8;
+    /** Armor does not help against it. So for somebody with a lot of it, it is worth more than any sword. */
+    private static final double NEAREST_WITH_ARMOR = 2.0;
     private static final double NEAREST_PEARL = 16.0;
     private static final double FARTHEST_PEARL = 44.0;
     /** A pearl hurts the one who throws it. */
@@ -180,7 +182,7 @@ final class Tricks {
                 double harm = this.harm(stack, enemy);
                 if (harm > 0.0) {
                     kind = Kind.THROW;
-                    worth = sees && close && distance > this.nearest(stack) && distance < POTION_RANGE && !this.body.isUnderWater() && !this.friendIsNear(enemy) ? harm + 2.0 : 0.0;
+                    worth = sees && close && distance > this.nearest(stack, enemy) && distance < POTION_RANGE && !this.body.isUnderWater() && !this.friendIsNear(enemy) ? harm + 2.0 : 0.0;
                 } else if (stack.getItem() instanceof SplashPotionItem) {
                     kind = Kind.SPLASH;
                     worth = distance < 16.0 && distance > SPLASH_RADIUS ? this.help(stack, enemy) : 0.0;
@@ -262,7 +264,7 @@ final class Tricks {
     }
 
     /** How far away somebody has to be, so that it is worth it. */
-    private double nearest(ItemStack stack) {
+    private double nearest(ItemStack stack, LivingEntity enemy) {
         boolean hurtsMe = false;
         for (MobEffectInstance effect : PotionUtils.getMobEffects(stack)) {
             if (!effect.getEffect().isInstantenous()) {
@@ -270,7 +272,11 @@ final class Tricks {
             }
             hurtsMe |= effect.getEffect() == MobEffects.HARM;
         }
-        return hurtsMe && this.body.getHealth() < 9.0F ? SPLASH_RADIUS : NEAREST_BLAST;
+        if (!hurtsMe) {
+            // Healing that burns the undead does him good
+            return 1.0;
+        }
+        return this.body.getHealth() < 9.0F ? SPLASH_RADIUS : enemy.getArmorValue() >= 10 ? NEAREST_WITH_ARMOR : NEAREST_BLAST;
     }
 
     private boolean friendIsNear(LivingEntity enemy) {
@@ -329,7 +335,7 @@ final class Tricks {
             case THROW, PEARL -> {
                 Aim aim = this.aimAt(enemy, this.doing == Kind.PEARL ? PEARL : POTION);
                 double distance = this.body.distanceTo(enemy);
-                if (this.doing == Kind.THROW ? distance < this.nearest(held) - 0.8 || distance > POTION_RANGE + 2.0 || this.friendIsNear(enemy) : aim == null) {
+                if (this.doing == Kind.THROW ? distance < this.nearest(held, enemy) - 0.8 || distance > POTION_RANGE + 2.0 || this.friendIsNear(enemy) : aim == null) {
                     this.stop(20);
                     return false;
                 }

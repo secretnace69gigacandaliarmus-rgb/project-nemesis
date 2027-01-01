@@ -120,8 +120,8 @@ so everybody sees who has it. If he dies, it lies on the ground: thieves pick it
 cannot get lost, not even in an explosion. You can steal and guard as well.
 
 A team plans together. Some guard, some attack from the side and not one by one, whoever carries a treasure gets an escort, and if their
-own is stolen, somebody cuts off the thief on his way home. While the other team has your treasure, yours does not score: first get
-it back.
+own is stolen, somebody cuts off the thief on his way home. While the other team has your treasure, theirs does not score for you: first
+get yours back. If nobody gets hold of a treasure for a while, both sides risk more, until nobody stays at home anymore.
 
 ### Games
 
@@ -274,4 +274,4 @@ Java 17 is needed, Gradle downloads the rest.
 | `tools/gun-test.sh` | tests it together with the real gun mod, see the first lines of the file |
 | `tools/survival-test.sh` | tests how they survive the disasters of other mods, see the first lines of the file |
 
-GitHub does all of this for every push, except the measuring and the two suites. The jar and the screenshots end up on the branch `test-results`.
+GitHub does all of this for every push, except the measuring and the treasure games. The jar and the screenshots end up on the branch `test-results`.

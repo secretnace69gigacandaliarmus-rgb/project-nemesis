@@ -329,7 +329,7 @@ everywhere, also in the player list. Links to private networks are refused.
 | Guns | `tools/gun-test.sh <jars>` | the finished jar with the real gun mod on a real Forge server: every gun, targets, team battles, a horde |
 | Client | `./gradlew runPhotoClient` | plays against him, measures his reach on the screen, clicks through the editor and the commander |
 | Measuring | `./gradlew runGameTestServer -Pmeasure` | not a test: repeats fights between equals, fleeing and a crowd, and writes down how long everything takes |
-| Floors | `./gradlew runGameTestServer -Psuite=floors` | hunting, following, fighting, climbing and digging on 34 kinds of floors, and in houses with stairs, ladders and trapdoors |
+| Floors | `./gradlew runGameTestServer -Psuite=floors` | hunting, following, fighting, climbing and digging on 36 kinds of floors, and in houses with stairs, ladders and trapdoors |
 | Treasure games | `./gradlew runGameTestServer -Psuite=war` | not a test: 18 games with 1 to 5 on each side, who did what, how long somebody was stuck |
 
-GitHub runs all of them for every push, except the last three. Screenshots and the jar end up on the branch `test-results`.
+GitHub runs all of them for every push, except the measuring and the treasure games. Screenshots and the jar end up on the branch `test-results`.

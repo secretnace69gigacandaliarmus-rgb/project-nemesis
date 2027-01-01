@@ -14,7 +14,7 @@ what only a person can judge.
 | Comes from 300 blocks away through land nobody else keeps loaded | `BodyTests` |
 | Finds players in hills, forests, caves and on towers of a normal world | `WildTests` |
 | Goes around walls, digs into closed rooms, opens doors, bridges lava, climbs towers, also in the sea | `BodyTests` |
-| Gets along on slabs, carpets, stairs, snow, rails, beds, trapdoors, cobwebs and 25 other floors: hunting, following, fighting, building up and digging down. Uses stairs, ladders and trapdoors in houses | `FloorTests` |
+| Gets along on 36 kinds of floors, from slabs, carpets and stairs to beds, trapdoors and cobwebs: hunting, following, fighting, building up and digging down. Uses stairs, ladders and trapdoors in houses | `FloorTests` |
 | Swims with the sprint key and comes up to breathe | `BodyTests` |
 | Follows into the Nether | `LifeTests` |
 | Beats zombies, skeletons, a vindicator, and measures how they fight | `BrainTests` |

@@ -97,6 +97,20 @@ final class HisView {
         Lighting.setupFor3DItems();
     }
 
+    /** Where he is aiming. */
+    static void drawCrosshair(GuiGraphics graphics, int width, int height) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (body() == null || minecraft.getCameraEntity() != body() || !minecraft.options.getCameraType().isFirstPerson()) {
+            return;
+        }
+        int x = width / 2;
+        int y = height / 2;
+        graphics.fill(x - 5, y - 1, x + 6, y + 2, 0x50000000);
+        graphics.fill(x - 1, y - 5, x + 2, y + 6, 0x50000000);
+        graphics.fill(x - 4, y, x + 5, y + 1, 0xD0FFFFFF);
+        graphics.fill(x, y - 4, x + 1, y + 5, 0xD0FFFFFF);
+    }
+
     /** His hotbar with health and food above it, the same as he would see them. */
     static void drawBelt(GuiGraphics graphics, int width, int height) {
         WatchPacket watch = DirectorClient.watch();

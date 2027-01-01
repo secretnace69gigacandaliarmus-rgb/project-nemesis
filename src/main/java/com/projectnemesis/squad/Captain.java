@@ -6,6 +6,7 @@ import com.projectnemesis.rival.Rival;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 
@@ -33,6 +34,8 @@ public final class Captain {
     /** A known ring of places is good for this long, unless the center moves. */
     private static final int RING_LASTS = 200;
     private static final int RING_AGAIN = 10;
+    /** If nobody gets hold of a treasure for this long, they begin to risk more. */
+    private static final int PATIENCE = 20 * 45;
     /** So long a team attacks from the same side. */
     private static final int LANE_LASTS = 20 * 40;
 
@@ -74,6 +77,9 @@ public final class Captain {
     private final Squads squads;
     private Map<UUID, Task> tasks = Map.of();
     private int thoughtAt = -1000;
+    /** When somebody has last had a treasure in his hands. */
+    private int lastTheft;
+    private int askedAt = -1000;
     private final Map<UUID, Ring> rings = new HashMap<>();
     private final Map<Integer, Lane> lanes = new HashMap<>();
 
@@ -85,6 +91,11 @@ public final class Captain {
     @Nullable
     public Task taskOf(NemesisPlayer body) {
         int now = this.squads.server().getTickCount();
+        if (Math.abs(now - this.askedAt) > 60) {
+            // A new game, or new orders
+            this.lastTheft = now;
+        }
+        this.askedAt = now;
         if (Math.abs(now - this.thoughtAt) >= THINK_TICKS) {
             this.thoughtAt = now;
             this.think();
@@ -144,9 +155,17 @@ public final class Captain {
                 sides.computeIfAbsent(side, key -> new ArrayList<>()).add(body);
             }
         }
+        if (this.squads.treasures().all().stream().anyMatch(treasure -> treasure.state() != Treasure.State.HOME)) {
+            this.lastTheft = this.squads.server().getTickCount();
+        }
         Map<UUID, Task> next = new HashMap<>();
         sides.forEach((side, members) -> new Plan(Math.max(0, side), members, next).make());
         this.tasks = next;
+    }
+
+    /** The longer nothing happens, the more they risk: from 0 to 1, then nobody stays at home anymore. */
+    private double boldness() {
+        return Mth.clamp((this.squads.server().getTickCount() - this.lastTheft - PATIENCE) / (2.0 * PATIENCE), 0.0, 1.0);
     }
 
     private Duty duty(NemesisPlayer body) {
@@ -292,7 +311,7 @@ public final class Captain {
             List<Treasure> there = theirs.stream().filter(treasure -> treasure.state() == Treasure.State.HOME).toList();
             long total = this.members.stream().filter(member -> Captain.this.duty(member) == Duty.TREASURES).count();
             // While some of the others are dead, more of them can go
-            int wanted = there.isEmpty() ? both.size() : total <= 1 ? 0 : (int) Math.round(total * HOME_SHARE * this.strengthOfOthers() + 0.1);
+            int wanted = there.isEmpty() ? both.size() : total <= 1 ? 0 : (int) Math.round((total * HOME_SHARE * this.strengthOfOthers() + 0.1) * (1.0 - Captain.this.boldness()));
             Treasure first = ours.get(0);
             ServerLevel level = this.treasures.level(first);
             Vec3 place = this.place(first);
@@ -301,7 +320,8 @@ public final class Captain {
             }
             guards.addAll(this.best(both, wanted, Role.DEFEND, first, member -> away(member, level, place)));
             // Trouble at home: whoever has not come far yet turns around
-            long intruders = ours.stream().mapToLong(this::intruders).sum() - guards.size();
+            double alarm = this.alarm(ours, theirs);
+            long intruders = Math.round(ours.stream().mapToLong(treasure -> this.intruders(treasure, alarm)).sum() * (1.0 - Captain.this.boldness())) - guards.size();
             both.stream().filter(member -> !guards.contains(member) && there.stream().allMatch(target -> {
                 ServerLevel where = this.treasures.level(target);
                 Vec3 goal = this.treasures.position(target);
@@ -350,12 +370,25 @@ public final class Captain {
                     .map(Treasure::home).findFirst().orElse(null);
         }
 
-        private long intruders(Treasure treasure) {
+        /** In a small arena everybody is always close to everything, so there an enemy has to come closer before they turn around. */
+        private double alarm(List<Treasure> ours, List<Treasure> theirs) {
+            double between = Double.MAX_VALUE;
+            for (Treasure mine : ours) {
+                for (Treasure other : theirs) {
+                    if (mine.home().dimension() == other.home().dimension()) {
+                        between = Math.min(between, Math.sqrt(mine.home().pos().distSqr(other.home().pos())));
+                    }
+                }
+            }
+            return Math.min(ALARM, Math.max(8.0, between * 0.45));
+        }
+
+        private long intruders(Treasure treasure, double alarm) {
             ServerLevel level = this.treasures.level(treasure);
             Vec3 place = this.place(treasure);
             NemesisPlayer one = this.members.get(0);
             return level == null || place == null || treasure.state() == Treasure.State.CARRIED ? 0L : level.players().stream()
-                    .filter(player -> player.position().closerThan(place, ALARM) && one.canFight(player) && Captain.this.squads.opposes(one, player)).count();
+                    .filter(player -> player.position().closerThan(place, alarm) && one.canFight(player) && Captain.this.squads.opposes(one, player)).count();
         }
 
         /** Where somebody has to be who watches over it. */

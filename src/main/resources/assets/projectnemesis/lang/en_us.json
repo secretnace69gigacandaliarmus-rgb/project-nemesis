@@ -237,7 +237,7 @@
   "gui.projectnemesis.commander.start.tooltip": "Everybody gets fresh gear and full health, then it begins after five seconds. Afterwards their old orders count again.",
   "gui.projectnemesis.commander.stop": "Stop the game",
   "gui.projectnemesis.commander.stop.tooltip": "Ends the game without a winner",
-  "gui.projectnemesis.commander.summon": "+ New Nemesis",
+  "gui.projectnemesis.commander.summon": "+ New",
   "gui.projectnemesis.commander.summon.tooltip": "One more joins, right in front of you",
   "gui.projectnemesis.commander.switch_off": "Switch off",
   "gui.projectnemesis.commander.switch_off.tooltip": "He is not deleted. He just stands there until you switch him on again.",

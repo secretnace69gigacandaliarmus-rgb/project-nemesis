@@ -4,11 +4,14 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.projectnemesis.ProjectNemesis;
 import com.projectnemesis.body.NemesisPlayer;
+import com.projectnemesis.client.ClientModEvents;
 import com.projectnemesis.client.RivalSkins;
 import com.projectnemesis.client.SkinLoader;
+import com.projectnemesis.client.director.DirectorProbe;
 import com.projectnemesis.client.screen.BrainScreen;
 import com.projectnemesis.client.screen.CommanderScreen;
 import com.projectnemesis.client.screen.GearScreen;
+import com.projectnemesis.client.screen.KitScreen;
 import com.projectnemesis.client.screen.NemesisEditorScreen;
 import com.projectnemesis.brain.plan.Personality;
 import com.projectnemesis.config.NemesisConfig;
@@ -28,6 +31,7 @@ import com.projectnemesis.squad.Squad;
 import com.projectnemesis.squad.Squads;
 import com.projectnemesis.squad.Treasure;
 import net.minecraft.client.CameraType;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
 import net.minecraft.client.Screenshot;
@@ -71,6 +75,7 @@ import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import org.lwjgl.glfw.GLFW;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -142,6 +147,7 @@ public final class PhotoClient {
         editor();
         death();
         commander();
+        director();
         pause(10);
     }
 
@@ -545,6 +551,19 @@ public final class PhotoClient {
         photo(prefix + "_7_survival");
         act("team game", () -> pressButton(Component.translatable(Match.Mode.TEAMS.key())));
         pause(5);
+        act("kits", () -> pressTool("page.kits"));
+        pause(12);
+        act("choose the first kit", () -> clickRow(0, 0, 24));
+        pause(12);
+        act("labels of the kits", PhotoClient::checkLabels);
+        photo(prefix + "_8_kits");
+        act("edit it", () -> pressTool("kit_edit"));
+        step("the kit opens", 20, () -> MC.screen instanceof KitScreen);
+        pause(12);
+        act("labels of the kit", PhotoClient::checkLabels);
+        photo(prefix + "_9_kit");
+        act("close it", () -> MC.screen.onClose());
+        pause(5);
     }
 
     private static void pressIfThere(String key) {
@@ -663,6 +682,191 @@ public final class PhotoClient {
             squads().stopMatch();
             clear(level);
         });
+    }
+
+    // ------------------------------------------------------------------ Starter kits and the director mode
+
+    private static Rival called(String name) {
+        return Rivals.get(server()).all().stream().filter(rival -> rival.appearance().name().equals(name)).findFirst().orElseThrow();
+    }
+
+    /** Where he is on this client. */
+    private static Vec3 chestOf(String name) {
+        return MC.level.getPlayerByUUID(called(name).id()).position().add(0.0, 1.1, 0.0);
+    }
+
+    private static BlockPos spot(int x, int z) {
+        return new BlockPos(x, GROUND, z);
+    }
+
+    private static void checkDirectorLabels() {
+        for (String language : new String[]{"en_us", "de_de"}) {
+            JsonObject texts = texts(language);
+            List<String> tooWide = DirectorProbe.tooWide((key, args) -> {
+                Object[] shown = new Object[args.length];
+                for (int i = 0; i < args.length; i++) {
+                    Component part = args[i] instanceof Component component ? component : Component.literal(String.valueOf(args[i]));
+                    shown[i] = part.getContents() instanceof TranslatableContents inner && texts.has(inner.getKey()) ? texts.get(inner.getKey()).getAsString() : part.getString();
+                }
+                return texts.has(key) ? String.format(texts.get(key).getAsString(), shown) : null;
+            });
+            result(tooWide.isEmpty(), "All labels of the director mode fit in " + language + (tooWide.isEmpty() ? "" : ", except " + tooWide));
+        }
+    }
+
+    /** Everything the director mode can do, with the mouse and the keys of the real client. */
+    private static void director() {
+        onServer("a battlefield", level -> {
+            clear(level);
+            squads().stopMatch();
+            List.copyOf(squads().treasures().all()).forEach(squads().treasures()::unmark);
+            List.copyOf(squads().all()).forEach(squads()::remove);
+            NemesisConfig.HUNTING.set(true);
+            NemesisConfig.LEARNING.set(false);
+            NemesisConfig.CHAT.set(false);
+            NemesisConfig.MIN_RETURN.set(600);
+            ServerPlayer player = player();
+            player.setGameMode(GameType.CREATIVE);
+            player.teleportTo(level, 0.5, GROUND, -8.5, 0.0F, 10.0F);
+            Squad red = squads().create();
+            Squad blue = squads().create();
+            String[] names = {"Varok", "Mira", "Odin", "Luna", "Rex", "Nova"};
+            for (int i = 0; i < names.length; i++) {
+                boolean left = i % 2 == 0;
+                NemesisPlayer body = statue(level, left ? -9.5 : 9.5, 5.5 + i / 2 * 3, new Appearance(names[i], "", true, i % 3 == 0 ? "file:steve.png" : i % 3 == 1 ? "file:alex.png" : "", Appearance.Arms.AUTO));
+                squads().join(body.rival(), left ? red : blue);
+            }
+            // A wall with a gate, a small tower, and carpets
+            for (int z = 0; z <= 18; z++) {
+                for (int y = 0; y < 3; y++) {
+                    level.setBlockAndUpdate(new BlockPos(0, GROUND + y, z), z == 14 && y < 2 ? Blocks.AIR.defaultBlockState() : Blocks.STONE_BRICKS.defaultBlockState());
+                }
+            }
+            BlockPos.betweenClosed(-6, GROUND, 6, -3, GROUND, 10).forEach(pos -> level.setBlockAndUpdate(pos, Blocks.RED_CARPET.defaultBlockState()));
+            BlockPos.betweenClosed(3, GROUND, 6, 6, GROUND, 10).forEach(pos -> level.setBlockAndUpdate(pos, Blocks.STONE_SLAB.defaultBlockState()));
+            for (int side = -1; side <= 1; side += 2) {
+                level.setBlockAndUpdate(new BlockPos(side * 13, GROUND, 9), Blocks.GOLD_BLOCK.defaultBlockState());
+                Squad team = side < 0 ? red : blue;
+                squads().treasures().mark(level, new BlockPos(side * 13, GROUND, 9), player, team);
+                squads().base(team, GlobalPos.of(level.dimension(), spot(side * 15, 9)));
+            }
+            squads().equip(Group.ALL, GearChoice.of(Loadout.IRON));
+            squads().command(Group.ALL, Order.of(Duty.TREASURES));
+            squads().wake(Group.ALL, false);
+        });
+        step("all of them are here", 30, () -> MC.level.players().size() == 7);
+        act("nothing open", () -> {
+            MC.setScreen(null);
+            MC.setCameraEntity(MC.player);
+            MC.options.setCameraType(CameraType.FIRST_PERSON);
+        });
+        act("the key for the director mode", () -> KeyMapping.click(ClientModEvents.DIRECTOR.getKey()));
+        step("director mode is open", 20, () -> DirectorProbe.isOpen() && MC.player.isSpectator());
+        onServer("a good place", level -> player().teleportTo(level, 0.5, GROUND + 11, -7.5, 0.0F, 38.0F));
+        pause(20);
+        act("labels of the director mode", PhotoClient::checkDirectorLabels);
+        photo("40_director_mode");
+        act("click on Varok", () -> DirectorProbe.click(chestOf("Varok"), 0));
+        act("he is selected", () -> result(DirectorProbe.chosen().equals(Set.of(called("Varok").id())), "A click selects him: " + DirectorProbe.chosen().size() + " selected, this is "
+                + DirectorProbe.at(chestOf("Varok"), List.of())));
+        pause(15);
+        act("labels of the details", PhotoClient::checkDirectorLabels);
+        photo("41_director_info");
+        act("his body", () -> DirectorProbe.press("tab.body"));
+        pause(5);
+        act("make him large and strong", () -> DirectorProbe.press("size", 0.75));
+        pause(5);
+        act("more health", () -> DirectorProbe.press("most_health", 0.8));
+        step("the server has it", 20, () -> called("Varok").physique().size() > 2.0F && called("Varok").physique().health() > 100.0F);
+        step("the client shows it", 20, () -> MC.level.getPlayerByUUID(called("Varok").id()).getBbHeight() > 4.0F);
+        act("labels of the body page", PhotoClient::checkDirectorLabels);
+        photo("42_director_body");
+        act("as before", () -> DirectorProbe.press("normal"));
+        step("he is normal again", 20, () -> called("Varok").physique().isNormal() && MC.level.getPlayerByUUID(called("Varok").id()).getBbHeight() == 1.8F);
+        act("his orders", () -> DirectorProbe.press("tab.orders"));
+        pause(12);
+        act("labels of the orders page", PhotoClient::checkDirectorLabels);
+        photo("43_director_orders");
+        act("the menu with all orders", () -> DirectorProbe.press("give_order"));
+        pause(3);
+        photo("43_director_orders_menu");
+        act("close the menu", () -> DirectorProbe.key(GLFW.GLFW_KEY_ESCAPE));
+
+        act("his path", () -> DirectorProbe.press("tab.path"));
+        pause(5);
+        act("draw one", () -> DirectorProbe.press("draw"));
+        for (BlockPos point : List.of(spot(-4, 2), spot(-3, 16), spot(5, 16))) {
+            act("click at " + point.toShortString(), () -> DirectorProbe.click(Vec3.atBottomCenterOf(point), 0));
+            pause(12);
+        }
+        act("the path has three points", () -> result(called("Varok").route() != null && called("Varok").route().points().equals(List.of(spot(-4, 2), spot(-3, 16), spot(5, 16))),
+                "Clicks draw a path: " + called("Varok").route()));
+        act("move the first point", () -> DirectorProbe.drag(DirectorProbe.above(spot(-4, 2)), Vec3.atBottomCenterOf(spot(-5, 3))));
+        pause(12);
+        act("bend the path between the second and the third", () -> DirectorProbe.drag(DirectorProbe.above(spot(-3, 16)).lerp(DirectorProbe.above(spot(5, 16)), 0.4), Vec3.atBottomCenterOf(spot(1, 14))));
+        pause(12);
+        act("the path has changed", () -> result(called("Varok").route() != null && called("Varok").route().points().equals(List.of(spot(-5, 3), spot(-3, 16), spot(1, 14), spot(5, 16))),
+                "A path can be changed with the mouse: " + called("Varok").route()));
+        act("labels of the path page", PhotoClient::checkDirectorLabels);
+        photo("44_director_path");
+        act("all of them go", () -> {
+            DirectorProbe.key(GLFW.GLFW_KEY_ESCAPE);
+            DirectorProbe.press("all_go");
+        });
+        step("he follows it", 20, () -> called("Varok").step() >= 1);
+        pause(20);
+        photo("45_director_on_the_way");
+        act("menu on a place", () -> DirectorProbe.click(Vec3.atBottomCenterOf(spot(-5, 16)), 1));
+        pause(3);
+        act("what the menu offers", () -> result(DirectorProbe.menu().size() >= 6, "The menu on a place: " + DirectorProbe.menu()));
+        photo("46_director_menu");
+        act("close it", () -> DirectorProbe.key(GLFW.GLFW_KEY_ESCAPE));
+        step("they fight for the treasures", 60, () -> bodies().stream().filter(body -> body.nemesisBrain().isFighting()).count() >= 3);
+        pause(30);
+        photo("47_director_battle");
+
+        act("look through the eyes of somebody who fights", () -> {
+            UUID id = bodies().stream().filter(body -> body.nemesisBrain().isFighting()).findFirst().orElse(bodies().get(0)).rival().id();
+            if (!DirectorProbe.chosen().contains(id)) {
+                DirectorProbe.key(GLFW.GLFW_KEY_ESCAPE);
+                DirectorProbe.click(chestOf(Rivals.get(server()).byId(id).appearance().name()), 0);
+            }
+            DirectorProbe.key(GLFW.GLFW_KEY_V);
+        });
+        step("this is what he sees", 30, () -> MC.getCameraEntity() != MC.player && MC.getCameraEntity() instanceof AbstractClientPlayer && DirectorProbe.hasBelt());
+        pause(25);
+        photo("48_his_view");
+        pause(40);
+        photo("49_his_view_later");
+        act("from behind", () -> DirectorProbe.key(GLFW.GLFW_KEY_F5));
+        pause(5);
+        photo("49_his_view_from_behind");
+        act("back to myself", () -> DirectorProbe.key(GLFW.GLFW_KEY_V));
+        step("my own view", 20, () -> MC.getCameraEntity() == MC.player && MC.options.getCameraType().isFirstPerson());
+        onServer("a good place again", level -> player().teleportTo(level, 0.5, GROUND + 11, -7.5, 0.0F, 38.0F));
+        act("fly without a pointer", () -> DirectorProbe.key(GLFW.GLFW_KEY_F));
+        pause(10);
+        act("no menu", () -> result(MC.screen == null && DirectorProbe.state().active(), "He flies like a spectator"));
+        photo("50_flying_names");
+        act("back to the menu", () -> DirectorProbe.fly(false));
+        step("the menu is back", 20, DirectorProbe::isOpen);
+
+        act("the tool for placing", () -> DirectorProbe.key(GLFW.GLFW_KEY_2));
+        int[] before = {0};
+        act("place one more", () -> {
+            before[0] = bodies().size();
+            DirectorProbe.click(Vec3.atBottomCenterOf(spot(-7, -1)), 0);
+        });
+        step("one more is there", 20, () -> bodies().size() == before[0] + 1);
+        pause(10);
+        act("labels of the page for placing", PhotoClient::checkDirectorLabels);
+        photo("51_director_place");
+        act("the tool for treasures", () -> DirectorProbe.key(GLFW.GLFW_KEY_4));
+        pause(5);
+        act("labels of the page for treasures", PhotoClient::checkDirectorLabels);
+        act("leave", () -> DirectorProbe.press("leave"));
+        step("everything is as before", 20, () -> !DirectorProbe.state().active() && MC.screen == null && MC.player.isCreative());
+        onServer("the end of the battle", PhotoClient::clear);
     }
 
     /** Looks at the scene from outside. Only the picture changes, the player stays where he is. */

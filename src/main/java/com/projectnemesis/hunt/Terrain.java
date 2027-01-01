@@ -12,7 +12,11 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.AbstractBannerBlock;
+import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ComparatorBlock;
+import net.minecraft.world.level.block.DaylightDetectorBlock;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
@@ -170,7 +174,7 @@ final class Terrain {
             flags |= CLUTTER;
         }
         float hardness = state.getDestroySpeed(this.level, this.cursor);
-        if (hardness < 0.0F || state.hasBlockEntity() || !this.digs
+        if (hardness < 0.0F || keepsSomething(state) || !this.digs
                 || state.getBlock() instanceof DoorBlock && !state.is(BlockTags.WOODEN_DOORS) || this.treasures.contains(this.cursor)) {
             flags |= FIXED;
         }
@@ -178,6 +182,12 @@ final class Terrain {
             flags |= LOOSE;
         }
         return flags;
+    }
+
+    /** A chest, a furnace or something similar of another mod. Nobody loses his things only because one of them was in a hurry. */
+    private static boolean keepsSomething(BlockState state) {
+        return state.hasBlockEntity() && !(state.getBlock() instanceof BedBlock || state.getBlock() instanceof DaylightDetectorBlock || state.getBlock() instanceof ComparatorBlock
+                || state.getBlock() instanceof AbstractBannerBlock);
     }
 
     boolean free(int x, int y, int z) {

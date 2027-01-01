@@ -237,7 +237,7 @@
   "gui.projectnemesis.commander.start.tooltip": "Alle bekommen neue Ausrüstung und volles Leben, nach fünf Sekunden geht es los. Danach gelten wieder ihre alten Befehle.",
   "gui.projectnemesis.commander.stop": "Spiel beenden",
   "gui.projectnemesis.commander.stop.tooltip": "Beendet das Spiel ohne Sieger",
-  "gui.projectnemesis.commander.summon": "+ Neuer Nemesis",
+  "gui.projectnemesis.commander.summon": "+ Neuer",
   "gui.projectnemesis.commander.summon.tooltip": "Einer mehr kommt ins Spiel, direkt vor dir",
   "gui.projectnemesis.commander.switch_off": "Ausschalten",
   "gui.projectnemesis.commander.switch_off.tooltip": "Er wird nicht gelöscht. Er steht nur da, bis du ihn wieder einschaltest.",

@@ -339,13 +339,13 @@ public class CommanderScreen extends Screen {
 
     private void initNemesis() {
         this.list = this.addList(LIST_X, TOP, LIST_WIDTH, BOTTOM - TOP - 4, 24);
-        this.button("director", LIST_X + 72, BOTTOM, 70, () -> {
+        this.button("director", LIST_X + 48, BOTTOM, LIST_WIDTH - 48, () -> {
             this.onClose();
             if (!DirectorClient.isActive()) {
                 DirectorClient.toggle();
             }
         });
-        this.button("summon", LIST_X, BOTTOM, 70, () -> send(Action.SUMMON, data())).active =
+        this.button("summon", LIST_X, BOTTOM, 46, () -> send(Action.SUMMON, data())).active =
                 this.all("Nemesis").stream().filter(entry -> !entry.getString("Activity").equals("GONE")).count() < this.overview.getInt("Most");
         CompoundTag one = this.selectedNemesis();
         if (one == null) {

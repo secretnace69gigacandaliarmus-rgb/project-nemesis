@@ -209,7 +209,7 @@ public final class Mission {
         boolean there = level == this.body.level() && Math.abs(this.body.getY() - next.getY()) < 2.6
                 && Vec3.atBottomCenterOf(next).subtract(this.body.position()).horizontalDistance() < (last ? 1.0 : 1.7);
         boolean given = this.body.nemesisBrain().hunter().navigator().failures() > 5;
-        if (there || given && !last) {
+        if (there || given && !(last && route.end() == Route.End.STAY)) {
             if (!last || route.end() == Route.End.LOOP) {
                 this.rival.setRoute(route, last ? 0 : step + 1);
                 this.body.nemesisBrain().hunter().navigator().startOver();

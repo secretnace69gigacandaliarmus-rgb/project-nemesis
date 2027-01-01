@@ -9,8 +9,8 @@ import com.projectnemesis.config.NemesisConfig;
 import com.projectnemesis.rival.Rival;
 import com.projectnemesis.rival.Rivals;
 import com.projectnemesis.rival.StarterGear;
+import com.projectnemesis.squad.GearChoice;
 import com.projectnemesis.squad.Group;
-import com.projectnemesis.squad.Loadout;
 import com.projectnemesis.squad.Order;
 import com.projectnemesis.squad.Squads;
 import io.netty.channel.embedded.EmbeddedChannel;
@@ -83,7 +83,7 @@ final class Arena {
         List.copyOf(squads.treasures().all()).forEach(squads.treasures()::unmark);
         List.copyOf(squads.all()).forEach(squads::remove);
         squads.command(Group.ALL, Order.HUNT);
-        squads.equip(Group.ALL, Loadout.OWN, null);
+        squads.equip(Group.ALL, GearChoice.OWN);
         squads.wake(Group.ALL, true);
         List.copyOf(rivals.all()).forEach(rivals::forget);
         List.copyOf(server.getPlayerList().getPlayers()).forEach(server.getPlayerList()::remove);

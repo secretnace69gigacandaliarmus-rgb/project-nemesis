@@ -28,6 +28,9 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraftforge.registries.ForgeRegistries;
 
 import javax.annotation.Nullable;
@@ -63,7 +66,7 @@ public class CommanderScreen extends Screen {
     private static final int[] TIMES = {0, 1, 2, 3, 5, 10, 15, 20, 30, 45, 60};
     private static final int[] GOALS = {0, 1, 2, 3, 5, 10, 15, 20, 30, 50, 100};
 
-    private enum Page { NEMESIS, TEAMS, GAMES }
+    private enum Page { NEMESIS, TEAMS, GAMES, KITS }
 
     /** The page and the rules of the last game stay for the next time. */
     private static Page page = Page.NEMESIS;
@@ -77,6 +80,11 @@ public class CommanderScreen extends Screen {
     private int team;
     /** The page with the orders is open. */
     private boolean ordering;
+    /** The page is open on which one chooses what somebody brings along. */
+    private boolean equipping;
+    /** Selected on the last page, and who gets this kit. */
+    private String kit = "";
+    private Group receiver = Group.ALL;
     /** The order that still needs a target. */
     private Duty duty = Duty.HUNT;
     /** Everything the widgets depend on. If it stays the same, they stay as well, so nobody is interrupted while typing. */
@@ -198,19 +206,20 @@ public class CommanderScreen extends Screen {
 
     /** Everything that changes which buttons there are and what they say. */
     private String layout() {
-        StringBuilder key = new StringBuilder().append(page).append(this.ordering).append(this.duty).append(this.nemesis).append(this.team)
+        StringBuilder key = new StringBuilder().append(page).append(this.ordering).append(this.equipping).append(this.kit).append(this.receiver).append(this.duty).append(this.nemesis).append(this.team)
                 .append(this.overview.getBoolean("Paused")).append(this.overview.contains("Match")).append(rules);
         for (CompoundTag entry : this.all("Nemesis")) {
             key.append(entry.getUUID("Id")).append(entry.getInt("Team")).append(entry.getBoolean("Awake")).append(entry.getBoolean("OwnOrder"))
-                    .append(entry.getString("Order")).append(entry.getString("Activity").equals("GONE"));
+                    .append(entry.getString("Order")).append(entry.getString("Activity").equals("GONE")).append(entry.getString("Loadout")).append(entry.getString("Kit"));
         }
         for (CompoundTag entry : this.all("Teams")) {
-            key.append(entry.getInt("Id")).append(entry.getString("Color")).append(entry.getString("Loadout")).append(entry.getString("Base")).append(entry.getString("Order"));
+            key.append(entry.getInt("Id")).append(entry.getString("Color")).append(entry.getString("Loadout")).append(entry.getString("Kit")).append(entry.getString("Base")).append(entry.getString("Order"));
         }
         key.append(this.overview.getCompound("Everybody"));
         for (CompoundTag entry : this.all("Treasures")) {
             key.append(entry.getUUID("Id")).append(entry.getInt("Team"));
         }
+        this.all("Kits").forEach(entry -> key.append(entry.getString("Name")));
         return key.append(this.all("Players").size()).toString();
     }
 
@@ -282,13 +291,15 @@ public class CommanderScreen extends Screen {
         this.layout = this.layout();
         if (this.ordering) {
             this.initOrders();
+        } else if (this.equipping) {
+            this.initGear();
         } else {
             for (Page each : Page.values()) {
-                Button tab = this.button(text("page." + each.name().toLowerCase(Locale.ROOT)), LIST_X + each.ordinal() * 64, 6, 62, null, () -> this.turnTo(each));
+                Button tab = this.button(text("page." + each.name().toLowerCase(Locale.ROOT)), LIST_X + each.ordinal() * 50, 6, 48, null, () -> this.turnTo(each));
                 tab.active = page != each;
             }
             boolean paused = this.overview.getBoolean("Paused");
-            this.button(paused ? text("all_off") : text("all_on"), WIDTH - 8 - 100, 6, 100, tip("all_on"), () -> this.send(Action.WAKE, data -> {
+            this.button(paused ? text("all_off") : text("all_on"), WIDTH - 8 - 98, 6, 98, tip("all_on"), () -> this.send(Action.WAKE, data -> {
                 data.putString("Group", Group.ALL.write());
                 data.putBoolean("On", paused);
             }));
@@ -296,6 +307,7 @@ public class CommanderScreen extends Screen {
                 case NEMESIS -> this.initNemesis();
                 case TEAMS -> this.initTeams();
                 case GAMES -> this.initGames();
+                case KITS -> this.initKits();
             }
         }
         this.fillLists();
@@ -331,7 +343,7 @@ public class CommanderScreen extends Screen {
         }
         UUID id = one.getUUID("Id");
         boolean awake = one.getBoolean("Awake");
-        int y = TOP + 62;
+        int y = TOP + 60;
         this.button("order", SIDE_X, y, HALF, () -> this.openOrders(one));
         this.button("follow_team", SIDE_X + HALF + 3, y, HALF, () -> this.send(Action.FOLLOW, data -> data.putUUID("Nemesis", id))).active = one.getBoolean("OwnOrder");
         List<Integer> teams = new ArrayList<>(List.of(0));
@@ -342,13 +354,15 @@ public class CommanderScreen extends Screen {
                     data.putUUID("Nemesis", id);
                     data.putInt("Team", value);
                 })));
-        this.button(awake ? text("switch_off") : text("switch_on"), SIDE_X, y + 46, HALF, tip("switch_off"), () -> this.send(Action.WAKE, data -> {
+        this.button(Component.empty().append(text("gear")).append(": ").append(gearName(one)), SIDE_X, y + 46, HALF, tip("gear"), this::openGear);
+        this.button("inventory", SIDE_X + HALF + 3, y + 46, HALF, () -> this.send(Action.INVENTORY, data -> data.putUUID("Nemesis", id))).active = one.contains("Health");
+        this.button(awake ? text("switch_off") : text("switch_on"), SIDE_X, y + 69, HALF, tip("switch_off"), () -> this.send(Action.WAKE, data -> {
             data.putString("Group", Group.one(id).write());
             data.putBoolean("On", !awake);
         }));
-        this.button("call", SIDE_X + HALF + 3, y + 46, HALF, () -> this.send(Action.CALL, data -> data.putUUID("Nemesis", id)));
-        this.button("edit", SIDE_X, y + 69, HALF, () -> this.send(Action.EDIT, data -> data.putUUID("Nemesis", id)));
-        this.button("send_away", SIDE_X + HALF + 3, y + 69, HALF, () -> this.send(Action.SEND_AWAY, data -> data.putUUID("Nemesis", id))).active =
+        this.button("call", SIDE_X + HALF + 3, y + 69, HALF, () -> this.send(Action.CALL, data -> data.putUUID("Nemesis", id)));
+        this.button("edit", SIDE_X, y + 92, HALF, () -> this.send(Action.EDIT, data -> data.putUUID("Nemesis", id)));
+        this.button("send_away", SIDE_X + HALF + 3, y + 92, HALF, () -> this.send(Action.SEND_AWAY, data -> data.putUUID("Nemesis", id))).active =
                 !one.getString("Activity").equals("GONE");
     }
 
@@ -380,13 +394,7 @@ public class CommanderScreen extends Screen {
         }
         y += 34;
         this.button("order", SIDE_X, y, SIDE_WIDTH, () -> this.openOrders(chosen));
-        this.addRenderableWidget(CycleButton.<Loadout>builder(value -> Component.translatable(value.key())).withValues(Loadout.values())
-                .withInitialValue(Loadout.byName(chosen.getString("Loadout")))
-                .withTooltip(value -> Tooltip.create(Component.translatable(value.key() + (value == Loadout.GUNS && !this.overview.getBoolean("Guns") ? ".missing" : ".tooltip"))))
-                .create(this.left + SIDE_X, this.top + y + 23, SIDE_WIDTH, BUTTON, text("gear"), (button, value) -> this.send(Action.EQUIP, data -> {
-                    data.putString("Group", this.group().write());
-                    data.putString("Loadout", value.name());
-                })));
+        this.button(Component.empty().append(text("gear")).append(": ").append(gearName(chosen)), SIDE_X, y + 23, SIDE_WIDTH, tip("gear"), this::openGear);
         if (id == 0) {
             return;
         }
@@ -529,6 +537,107 @@ public class CommanderScreen extends Screen {
         return group.kind() == Group.Kind.SQUAD ? this.teamName(group.squad()) : text("everybody");
     }
 
+    // The last page: starter kits
+
+    private void initKits() {
+        List<CompoundTag> kits = this.all("Kits");
+        CompoundTag chosen = kits.stream().filter(entry -> entry.getString("Name").equals(this.kit)).findFirst().orElse(kits.isEmpty() ? null : kits.get(0));
+        this.kit = chosen == null ? "" : chosen.getString("Name");
+        this.list = this.addList(LIST_X, TOP, LIST_WIDTH, BOTTOM - TOP - 4, 20);
+        this.button("new_kit", LIST_X, BOTTOM, LIST_WIDTH, () -> send(Action.KIT_NEW, data()));
+        if (chosen == null) {
+            return;
+        }
+        int y = TOP + 28;
+        this.button("kit_edit", SIDE_X, y, SIDE_WIDTH, () -> this.aboutKit(Action.KIT_EDIT));
+        this.button("kit_copy", SIDE_X, y + 23, HALF, () -> this.aboutKit(Action.KIT_COPY));
+        this.button("kit_delete", SIDE_X + HALF + 3, y + 23, HALF, () -> this.aboutKit(Action.KIT_DELETE));
+        List<Group> groups = new ArrayList<>(List.of(Group.ALL));
+        this.all("Teams").forEach(team -> groups.add(Group.squad(team.getInt("Id"))));
+        this.all("Nemesis").forEach(one -> groups.add(Group.one(one.getUUID("Id"))));
+        this.receiver = groups.contains(this.receiver) ? this.receiver : Group.ALL;
+        this.addRenderableWidget(CycleButton.<Group>builder(this::survivorName).withValues(groups).withInitialValue(this.receiver).withTooltip(value -> tip("kit_for"))
+                .create(this.left + SIDE_X, this.top + y + 56, SIDE_WIDTH, BUTTON, text("kit_for"), (button, value) -> this.receiver = value));
+        this.button("kit_give", SIDE_X, y + 79, SIDE_WIDTH, () -> this.send(Action.EQUIP, data -> {
+            data.putString("Group", this.receiver.write());
+            data.putString("Loadout", Loadout.KIT.name());
+            data.putString("Kit", this.kit);
+        }));
+    }
+
+    private void aboutKit(Action action) {
+        this.send(action, data -> data.putString("Kit", this.kit));
+    }
+
+    // Choosing what somebody brings along
+
+    private static Component gearName(CompoundTag of) {
+        Loadout loadout = Loadout.byName(of.getString("Loadout"));
+        return loadout == Loadout.KIT ? Component.literal(of.getString("Kit")) : Component.translatable(loadout.key());
+    }
+
+    private void openGear() {
+        this.equipping = true;
+        this.listScroll = 0.0;
+        this.list = null;
+        this.rebuildWidgets();
+    }
+
+    private void initGear() {
+        this.list = this.addList(LIST_X, 24, WIDTH - 16, BOTTOM - 28, 20);
+        this.button("back", LIST_X, BOTTOM, 90, () -> {
+            this.equipping = false;
+            this.list = null;
+            this.rebuildWidgets();
+        });
+    }
+
+    private void equip(Loadout loadout, String kit, boolean likeTeam) {
+        this.send(Action.EQUIP, data -> {
+            data.putString("Group", this.group().write());
+            data.putString("Loadout", loadout.name());
+            data.putString("Kit", kit);
+            data.putBoolean("LikeTeam", likeTeam);
+        });
+        this.equipping = false;
+        this.list = null;
+        this.rebuildWidgets();
+    }
+
+    private List<RowList.Row> gearRows() {
+        CompoundTag of = page == Page.NEMESIS && this.selectedNemesis() != null ? this.selectedNemesis() : this.selectedTeam();
+        boolean single = this.group().kind() == Group.Kind.ONE;
+        Loadout now = Loadout.byName(of.getString("Loadout"));
+        List<RowList.Row> rows = new ArrayList<>();
+        if (single) {
+            rows.add(new GearRow(ItemStack.EMPTY, text("gear_of_team"), text("gear_of_team.tooltip"), !of.getBoolean("OwnGear"), () -> this.equip(Loadout.OWN, "", true)));
+        }
+        for (CompoundTag entry : this.all("Kits")) {
+            String name = entry.getString("Name");
+            boolean selected = now == Loadout.KIT && name.equals(of.getString("Kit")) && (!single || of.getBoolean("OwnGear"));
+            rows.add(new GearRow(ItemStack.of(entry.getCompound("Icon")), Component.literal(name), text("kit_things", entry.getInt("Things")), selected, () -> this.equip(Loadout.KIT, name, false)));
+        }
+        for (Loadout loadout : Loadout.values()) {
+            if (loadout != Loadout.KIT) {
+                boolean selected = now == loadout && (!single || of.getBoolean("OwnGear"));
+                rows.add(new GearRow(new ItemStack(iconOf(loadout)), Component.translatable(loadout.key()), Component.translatable(loadout.key() + ".tooltip"), selected,
+                        () -> this.equip(loadout, "", false)));
+            }
+        }
+        return rows;
+    }
+
+    private static Item iconOf(Loadout loadout) {
+        return switch (loadout) {
+            case OWN -> Items.NAME_TAG;
+            case LIKE_ME -> Items.PLAYER_HEAD;
+            case KIT, RANDOM -> Items.BUNDLE;
+            case IRON -> Items.IRON_SWORD;
+            case DIAMOND -> Items.DIAMOND_SWORD;
+            case NETHERITE -> Items.NETHERITE_SWORD;
+        };
+    }
+
     // Giving an order
 
     private void openOrders(CompoundTag of) {
@@ -577,10 +686,16 @@ public class CommanderScreen extends Screen {
             }
             return;
         }
+        if (this.equipping) {
+            this.list.fill(this.gearRows());
+            return;
+        }
         if (this.list != null) {
             List<RowList.Row> rows = new ArrayList<>();
             if (page == Page.NEMESIS) {
                 this.all("Nemesis").forEach(one -> rows.add(new NemesisRow(one)));
+            } else if (page == Page.KITS) {
+                this.all("Kits").forEach(entry -> rows.add(new KitRow(entry)));
             } else {
                 rows.add(new TeamRow(0, this.overview.getCompound("Everybody")));
                 this.all("Teams").forEach(team -> rows.add(new TeamRow(team.getInt("Id"), team)));
@@ -707,6 +822,54 @@ public class CommanderScreen extends Screen {
             CommanderScreen.this.sideList = null;
             CommanderScreen.this.choose();
             CommanderScreen.this.rebuildWidgets();
+        }
+    }
+
+    /** A starter kit on the last page. */
+    private final class KitRow implements RowList.Row {
+        private final String name;
+        private final ItemStack icon;
+
+        private KitRow(CompoundTag entry) {
+            this.name = entry.getString("Name");
+            this.icon = ItemStack.of(entry.getCompound("Icon"));
+        }
+
+        @Override
+        public boolean selected() {
+            return this.name.equals(CommanderScreen.this.kit);
+        }
+
+        @Override
+        public void draw(GuiGraphics graphics, Font font, int x, int y, int width, int mouseX, int mouseY) {
+            graphics.renderItem(this.icon, x, y - 1);
+            graphics.drawString(font, cut(font, Component.literal(this.name), width - 21), x + 20, y + 4, TEXT);
+        }
+
+        @Override
+        public void click(int x, int width) {
+            CommanderScreen.this.kit = this.name;
+            CommanderScreen.this.rebuildWidgets();
+        }
+    }
+
+    /** Something that can be brought along: a kit or one of the fixed choices. */
+    private record GearRow(ItemStack icon, Component name, Component about, boolean chosen, Runnable action) implements RowList.Row {
+        @Override
+        public boolean selected() {
+            return this.chosen;
+        }
+
+        @Override
+        public void draw(GuiGraphics graphics, Font font, int x, int y, int width, int mouseX, int mouseY) {
+            graphics.renderItem(this.icon, x, y - 1);
+            graphics.drawString(font, cut(font, this.name, 96), x + 20, y + 4, TEXT);
+            graphics.drawString(font, cut(font, this.about, width - 122), x + 122, y + 4, FAINT);
+        }
+
+        @Override
+        public void click(int x, int width) {
+            this.action.run();
         }
     }
 
@@ -840,11 +1003,14 @@ public class CommanderScreen extends Screen {
         graphics.renderOutline(this.left, this.top, WIDTH, HEIGHT, NemesisEditorScreen.PANEL_BORDER);
         if (this.ordering) {
             this.drawOrders(graphics);
+        } else if (this.equipping) {
+            this.line(graphics, text("gear_for", this.groupName(this.group())), LIST_X, 10, WIDTH - 16, 0xFFFFFF);
         } else {
             switch (page) {
                 case NEMESIS -> this.drawNemesis(graphics);
                 case TEAMS -> this.drawTeams(graphics);
                 case GAMES -> this.drawGames(graphics);
+                case KITS -> this.drawKits(graphics);
             }
         }
         super.render(graphics, mouseX, mouseY, partialTick);
@@ -873,7 +1039,7 @@ public class CommanderScreen extends Screen {
         }
         this.line(graphics, text("record", one.getInt("Kills"), one.getInt("Deaths")), SIDE_X, TOP + 37, SIDE_WIDTH, LABEL);
         this.line(graphics, Component.empty().append(text("order_now")).append(" ").append(read(one, "Order")), SIDE_X, TOP + 50, SIDE_WIDTH, TEXT);
-        graphics.drawWordWrap(this.font, text("clicks", this.groupName(this.group())), this.left + SIDE_X, this.top + BOTTOM - 10, SIDE_WIDTH, FAINT);
+        graphics.drawWordWrap(this.font, text("clicks", this.groupName(this.group())), this.left + SIDE_X, this.top + BOTTOM + 1, SIDE_WIDTH, FAINT);
     }
 
     private void drawTeams(GuiGraphics graphics) {
@@ -896,6 +1062,18 @@ public class CommanderScreen extends Screen {
         } else if (rules.mode() == Match.Mode.SURVIVAL && !rules.danger().isEmpty() && !rules.danger().equals("monsters")) {
             this.line(graphics, text("mob"), SIDE_X, TOP + 94, SIDE_WIDTH, LABEL);
         }
+    }
+
+    private void drawKits(GuiGraphics graphics) {
+        CompoundTag chosen = this.all("Kits").stream().filter(entry -> entry.getString("Name").equals(this.kit)).findFirst().orElse(null);
+        if (chosen == null) {
+            graphics.drawWordWrap(this.font, text("kits.none"), this.left + SIDE_X, this.top + TOP + 4, SIDE_WIDTH, LABEL);
+            return;
+        }
+        graphics.renderItem(ItemStack.of(chosen.getCompound("Icon")), this.left + SIDE_X, this.top + TOP + 2);
+        this.line(graphics, Component.literal(this.kit), SIDE_X + 22, TOP + 2, SIDE_WIDTH - 22, 0xFFFFFF);
+        this.line(graphics, text("kit_things", chosen.getInt("Things")), SIDE_X + 22, TOP + 13, SIDE_WIDTH - 22, LABEL);
+        graphics.drawWordWrap(this.font, text("kits.help"), this.left + SIDE_X, this.top + TOP + 134, SIDE_WIDTH, FAINT);
     }
 
     private void drawOrders(GuiGraphics graphics) {

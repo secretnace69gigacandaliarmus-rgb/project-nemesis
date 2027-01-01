@@ -3,8 +3,10 @@ package com.projectnemesis.guntest;
 import com.projectnemesis.body.NemesisPlayer;
 import com.projectnemesis.brain.fight.Gun;
 import com.projectnemesis.compat.Firearms;
+import com.projectnemesis.kit.GearKit;
 import com.projectnemesis.rival.StarterGear;
 import com.projectnemesis.squad.Duty;
+import com.projectnemesis.squad.GearChoice;
 import com.projectnemesis.squad.Group;
 import com.projectnemesis.squad.Loadout;
 import com.projectnemesis.squad.Order;
@@ -13,7 +15,9 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
 
@@ -88,6 +92,34 @@ final class GunStage extends Stage {
         }
         body.rival().setGear(StarterGear.capture(body.getInventory()));
         body.hands().backpack().forget();
+    }
+
+    private int kits;
+
+    /** Everybody gets a starter kit with another gun in it, like somebody would put it together in the game. */
+    private void hand(Group group) {
+        for (NemesisPlayer body : List.copyOf(this.rivals.bodies())) {
+            if (!group.contains(body.rival())) {
+                continue;
+            }
+            Inventory bag = new Inventory(body);
+            ItemStack gun = Firearms.get().random(RandomSource.create(7919L * ++this.kits));
+            bag.setItem(0, gun);
+            bag.setItem(1, new ItemStack(Items.IRON_SWORD));
+            bag.setItem(3, new ItemStack(Items.GOLDEN_APPLE, 3));
+            bag.setItem(4, new ItemStack(Items.COOKED_BEEF, 24));
+            bag.setItem(5, new ItemStack(Items.IRON_PICKAXE));
+            bag.setItem(6, new ItemStack(Items.COBBLESTONE, 64));
+            int slot = 18;
+            for (ItemStack ammo : Firearms.get().ammo(gun, Math.max(24, Firearms.get().loaded(gun) * 6))) {
+                bag.setItem(slot++, ammo);
+            }
+            bag.setItem(39, new ItemStack(Items.IRON_HELMET));
+            bag.setItem(38, new ItemStack(Items.IRON_CHESTPLATE));
+            bag.setItem(37, new ItemStack(Items.IRON_LEGGINGS));
+            bag.setItem(36, new ItemStack(Items.IRON_BOOTS));
+            this.squads.equip(Group.of(body.rival()), GearChoice.of(new GearKit("Gun " + this.kits, StarterGear.capture(bag))));
+        }
     }
 
     @Override
@@ -212,7 +244,7 @@ final class GunStage extends Stage {
         @Override
         void begin() {
             GunStage.this.summon(0, 0);
-            GunStage.this.squads.equip(Group.ALL, Loadout.GUNS, null);
+            GunStage.this.hand(Group.ALL);
             Mob zombie = GunStage.this.spawn(EntityType.ZOMBIE, 12, 0);
             GunStage.this.squads.command(Group.ALL, Order.about(Duty.ATTACK, zombie));
             GunStage.this.squads.wake(Group.ALL, false);
@@ -251,7 +283,7 @@ final class GunStage extends Stage {
                 GunStage.this.summon(i % 2 == 0 ? -18 : 18, i * 2 - 5);
             }
             GunStage.this.squads.split(2);
-            GunStage.this.squads.equip(Group.ALL, Loadout.GUNS, null);
+            GunStage.this.hand(Group.ALL);
             GunStage.this.squads.command(Group.ALL, Order.of(Duty.BATTLE));
             this.all = List.copyOf(GunStage.this.rivals.bodies());
             GunStage.this.battles++;
@@ -296,7 +328,7 @@ final class GunStage extends Stage {
             for (int i = 0; i < 3; i++) {
                 GunStage.this.summon(0, i * 3 - 3);
             }
-            GunStage.this.squads.equip(Group.ALL, Loadout.GUNS, null);
+            GunStage.this.hand(Group.ALL);
             GunStage.this.squads.command(Group.ALL, Order.of(Duty.SURVIVE));
             this.all = List.copyOf(GunStage.this.rivals.bodies());
             for (int i = 0; i < 12; i++) {
@@ -337,8 +369,8 @@ final class GunStage extends Stage {
             this.sword = GunStage.this.summon(-14, 0);
             this.gun = GunStage.this.summon(14, 0);
             GunStage.this.squads.split(2);
-            GunStage.this.squads.equip(Group.of(GunStage.this.squads.all().get(0)), Loadout.IRON, null);
-            GunStage.this.squads.equip(Group.of(GunStage.this.squads.all().get(1)), Loadout.GUNS, null);
+            GunStage.this.squads.equip(Group.of(GunStage.this.squads.all().get(0)), GearChoice.of(Loadout.IRON));
+            GunStage.this.hand(Group.of(GunStage.this.squads.all().get(1)));
             GunStage.this.squads.command(Group.ALL, Order.of(Duty.BATTLE));
         }
 

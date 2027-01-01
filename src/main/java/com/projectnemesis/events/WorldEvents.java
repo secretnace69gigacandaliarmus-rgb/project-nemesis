@@ -5,6 +5,7 @@ import com.projectnemesis.body.NemesisPlayer;
 import com.projectnemesis.commands.NemesisCommand;
 import com.projectnemesis.config.NemesisConfig;
 import com.projectnemesis.customization.Appearance;
+import com.projectnemesis.kit.Kits;
 import com.projectnemesis.networking.ModNetwork;
 import com.projectnemesis.rival.Rivals;
 import com.projectnemesis.rival.StarterGear;
@@ -41,6 +42,7 @@ import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.event.level.ExplosionEvent;
 import net.minecraftforge.event.level.LevelEvent;
 import net.minecraftforge.event.level.PistonEvent;
+import net.minecraftforge.event.server.ServerStartingEvent;
 import net.minecraftforge.event.server.ServerStoppingEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -79,6 +81,12 @@ public final class WorldEvents {
     public static void onMissingEntries(MissingMappingsEvent event) {
         event.getMappings(ForgeRegistries.Keys.ENTITY_TYPES, ProjectNemesis.MOD_ID).forEach(MissingMappingsEvent.Mapping::ignore);
         event.getMappings(ForgeRegistries.Keys.SOUND_EVENTS, ProjectNemesis.MOD_ID).forEach(MissingMappingsEvent.Mapping::ignore);
+    }
+
+    @SubscribeEvent
+    public static void onServerStarting(ServerStartingEvent event) {
+        // Somebody may have copied new kits into the folder in the meantime
+        Kits.get().read();
     }
 
     @SubscribeEvent

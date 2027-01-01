@@ -3,6 +3,7 @@ package com.projectnemesis.guntest;
 import com.projectnemesis.body.NemesisPlayer;
 import com.projectnemesis.hunt.Hunter;
 import com.projectnemesis.squad.Duty;
+import com.projectnemesis.squad.GearChoice;
 import com.projectnemesis.squad.Group;
 import com.projectnemesis.squad.Loadout;
 import com.projectnemesis.squad.Order;
@@ -133,7 +134,7 @@ final class SurvivalStage extends Stage {
                 SurvivalStage.this.summon(this.middle.x + i * 3 - 3, this.middle.z);
             }
             this.all = List.copyOf(SurvivalStage.this.rivals.bodies());
-            SurvivalStage.this.squads.equip(Group.ALL, this.gear, null);
+            SurvivalStage.this.squads.equip(Group.ALL, GearChoice.of(this.gear));
             SurvivalStage.this.squads.command(Group.ALL, Order.of(this.duty));
         }
 

@@ -19,6 +19,7 @@ import com.projectnemesis.rival.Rival;
 import com.projectnemesis.rival.Rivals;
 import com.projectnemesis.rival.StarterGear;
 import com.projectnemesis.squad.Duty;
+import com.projectnemesis.squad.GearChoice;
 import com.projectnemesis.squad.Group;
 import com.projectnemesis.squad.Loadout;
 import com.projectnemesis.squad.Match;
@@ -593,7 +594,7 @@ public final class PhotoClient {
 
         act("nothing open", () -> MC.setScreen(null));
         onServer("iron for everybody, and they fight each other", level -> {
-            squads().equip(Group.ALL, Loadout.IRON, null);
+            squads().equip(Group.ALL, GearChoice.of(Loadout.IRON));
             squads().command(Group.ALL, Order.of(Duty.BATTLE));
         });
         spectator(new Vec3(0.5, GROUND + 3.2, -3.5), new Vec3(0.5, GROUND + 0.8, 4.5));

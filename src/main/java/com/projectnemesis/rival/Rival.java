@@ -7,6 +7,7 @@ import com.projectnemesis.brain.plan.Personality;
 import com.projectnemesis.config.NemesisConfig;
 import com.projectnemesis.customization.Appearance;
 import com.projectnemesis.squad.Duty;
+import com.projectnemesis.squad.GearChoice;
 import com.projectnemesis.squad.Order;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.nbt.CompoundTag;
@@ -46,6 +47,9 @@ public final class Rival {
     /** Gear somebody has given him in the editor, null if he brings gear like that of his prey. */
     @Nullable
     private ListTag gear;
+    /** What was chosen for him alone, null if he brings what his team brings. */
+    @Nullable
+    private GearChoice choice;
 
     /** His team, 0 if he has none. See {@link com.projectnemesis.squad.Squads}. */
     private int squad;
@@ -119,6 +123,16 @@ public final class Rival {
     /** @param gear null to bring the same gear as his prey again */
     public void setGear(@Nullable ListTag gear) {
         this.gear = gear;
+    }
+
+    @Nullable
+    public GearChoice choice() {
+        return this.choice;
+    }
+
+    /** Use {@link com.projectnemesis.squad.Squads#equip}, so he gets it at once. */
+    public void choose(@Nullable GearChoice choice) {
+        this.choice = choice;
     }
 
     /** The name as text. */
@@ -233,6 +247,9 @@ public final class Rival {
         if (this.gear != null) {
             tag.put("Gear", this.gear);
         }
+        if (this.choice != null) {
+            tag.put("Choice", this.choice.save());
+        }
         tag.putInt("Team", this.squad);
         if (this.order != null) {
             tag.put("Order", this.order.save());
@@ -262,6 +279,7 @@ public final class Rival {
             rival.state = State.PRESENT;
         }
         rival.gear = tag.contains("Gear", Tag.TAG_LIST) ? tag.getList("Gear", Tag.TAG_COMPOUND) : null;
+        rival.choice = tag.contains("Choice") ? GearChoice.load(tag.getCompound("Choice")) : null;
         rival.squad = tag.getInt("Team");
         if (tag.contains("Order")) {
             rival.order = Order.load(tag.getCompound("Order"));

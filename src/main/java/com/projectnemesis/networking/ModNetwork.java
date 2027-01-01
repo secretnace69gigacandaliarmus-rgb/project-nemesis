@@ -17,7 +17,7 @@ import java.util.UUID;
 
 /** Messages between client and server. The server checks every request again, a client is never trusted. */
 public final class ModNetwork {
-    private static final String PROTOCOL = "3";
+    private static final String PROTOCOL = "4";
 
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             ProjectNemesis.id("main"), () -> PROTOCOL, PROTOCOL::equals, PROTOCOL::equals);
@@ -42,9 +42,15 @@ public final class ModNetwork {
         CHANNEL.messageBuilder(CommanderPacket.class, id++, NetworkDirection.PLAY_TO_CLIENT)
                 .encoder(CommanderPacket::encode).decoder(CommanderPacket::decode)
                 .consumerMainThread(CommanderPacket::handle).add();
-        CHANNEL.messageBuilder(CommandPacket.class, id, NetworkDirection.PLAY_TO_SERVER)
+        CHANNEL.messageBuilder(CommandPacket.class, id++, NetworkDirection.PLAY_TO_SERVER)
                 .encoder(CommandPacket::encode).decoder(CommandPacket::decode)
                 .consumerMainThread(CommandPacket::handle).add();
+        CHANNEL.messageBuilder(GearPacket.class, id++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(GearPacket::encode).decoder(GearPacket::decode)
+                .consumerMainThread(GearPacket::handle).add();
+        CHANNEL.messageBuilder(SaveGearPacket.class, id, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(SaveGearPacket::encode).decoder(SaveGearPacket::decode)
+                .consumerMainThread(SaveGearPacket::handle).add();
     }
 
     public static void sendToPlayer(ServerPlayer player, Object message) {

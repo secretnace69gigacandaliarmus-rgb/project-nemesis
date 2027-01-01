@@ -2,9 +2,10 @@ package com.projectnemesis.squad;
 
 import com.projectnemesis.body.NemesisPlayer;
 import com.projectnemesis.brain.memory.Skill;
-import com.projectnemesis.compat.Firearms;
 import com.projectnemesis.config.NemesisConfig;
 import com.projectnemesis.hunt.Hunter;
+import com.projectnemesis.kit.GearKit;
+import com.projectnemesis.kit.Kits;
 import com.projectnemesis.rival.Rival;
 import com.projectnemesis.rival.Rivals;
 import net.minecraft.core.GlobalPos;
@@ -14,6 +15,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.item.ItemStack;
 
 import java.util.Comparator;
 import java.util.List;
@@ -31,9 +33,17 @@ public final class Overview {
         Rivals rivals = squads.rivals();
         CompoundTag tag = new CompoundTag();
         tag.putBoolean("Paused", squads.paused());
-        tag.putBoolean("Guns", Firearms.get().available());
         tag.putInt("Most", NemesisConfig.MOST_AT_ONCE.get());
-        tag.put("Everybody", group(squads.standing(), squads.loadout()));
+        tag.put("Everybody", group(squads.standing(), squads.gear()));
+        ListTag kits = new ListTag();
+        for (GearKit kit : Kits.get().all()) {
+            CompoundTag entry = new CompoundTag();
+            entry.putString("Name", kit.name());
+            entry.put("Icon", icon(kit.icon()));
+            entry.putInt("Things", kit.items().size());
+            kits.add(entry);
+        }
+        tag.put("Kits", kits);
 
         ListTag nemesis = new ListTag();
         rivals.all().forEach(rival -> nemesis.add(nemesis(rival, squads, viewer)));
@@ -75,19 +85,26 @@ public final class Overview {
         return Component.Serializer.toJson(component);
     }
 
-    private static CompoundTag group(Order order, Loadout loadout) {
+    /** Only what it looks like. A whole shulker box would be too much twice per second. */
+    private static CompoundTag icon(ItemStack stack) {
+        CompoundTag tag = stack.save(new CompoundTag());
+        return tag.toString().length() < 300 ? tag : new ItemStack(stack.getItem()).save(new CompoundTag());
+    }
+
+    private static CompoundTag group(Order order, GearChoice gear) {
         CompoundTag tag = new CompoundTag();
         tag.putString("Duty", order.duty().name());
         if (order.target() != null) {
             tag.putUUID("Target", order.target());
         }
         tag.putString("Order", text(order.describe()));
-        tag.putString("Loadout", loadout.name());
+        tag.putString("Loadout", gear.loadout().name());
+        tag.putString("Kit", gear.kit());
         return tag;
     }
 
     private static CompoundTag team(Squad squad) {
-        CompoundTag tag = group(squad.order(), squad.loadout());
+        CompoundTag tag = group(squad.order(), squad.gear());
         tag.putInt("Id", squad.id());
         tag.putString("OwnName", squad.ownName());
         tag.putString("Name", text(squad.plainName()));
@@ -106,7 +123,8 @@ public final class Overview {
     }
 
     private static CompoundTag nemesis(Rival rival, Squads squads, ServerPlayer viewer) {
-        CompoundTag tag = group(squads.orderOf(rival), squads.loadoutOf(rival));
+        CompoundTag tag = group(squads.orderOf(rival), squads.gearOf(rival));
+        tag.putBoolean("OwnGear", rival.choice() != null);
         tag.putUUID("Id", rival.id());
         tag.putString("Name", text(Rivals.displayName(rival)));
         tag.putInt("Team", rival.squad());

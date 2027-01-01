@@ -4,6 +4,7 @@ import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
@@ -16,12 +17,17 @@ import com.projectnemesis.brain.memory.PlayerProfile;
 import com.projectnemesis.config.NemesisConfig;
 import com.projectnemesis.customization.CommanderItem;
 import com.projectnemesis.hunt.Hunter;
+import com.projectnemesis.kit.GearKit;
+import com.projectnemesis.kit.Kits;
 import com.projectnemesis.networking.CommanderPacket;
 import com.projectnemesis.networking.ModNetwork;
 import com.projectnemesis.rival.Rival;
 import com.projectnemesis.rival.Rivals;
+import com.projectnemesis.rival.StarterGear;
 import com.projectnemesis.squad.Duty;
+import com.projectnemesis.squad.GearChoice;
 import com.projectnemesis.squad.Group;
+import com.projectnemesis.squad.Loadout;
 import com.projectnemesis.squad.Match;
 import com.projectnemesis.squad.Order;
 import com.projectnemesis.squad.Squad;
@@ -100,6 +106,7 @@ public final class NemesisCommand {
         root.then(orders());
         root.then(teams());
         root.then(games());
+        root.then(kits());
         dispatcher.register(root);
     }
 
@@ -263,6 +270,66 @@ public final class NemesisCommand {
             return 0;
         }
         return tell(context.getSource(), line("game.started", Component.translatable(mode.key())));
+    }
+
+    // ------------------------------------------------------------------ Starter kits
+
+    private static final String KIT = "kit";
+    private static final SimpleCommandExceptionType NO_KIT = new SimpleCommandExceptionType(Component.translatable("message.projectnemesis.kit.none"));
+    private static final SuggestionProvider<CommandSourceStack> KITS = (context, builder) -> SharedSuggestionProvider.suggest(
+            Kits.get().all().stream().map(kit -> StringArgumentType.escapeIfRequired(kit.name())), builder);
+
+    private static LiteralArgumentBuilder<CommandSourceStack> kits() {
+        var root = Commands.literal(KIT);
+        root.then(Commands.literal("list").executes(context -> {
+            Kits.get().all().forEach(kit -> tell(context.getSource(), line("kit.line", kit.name(), kit.items().size())));
+            return Kits.get().all().size();
+        }));
+        root.then(Commands.literal("save").then(Commands.argument(KIT, StringArgumentType.string()).suggests(KITS).executes(context -> {
+            GearKit kit = new GearKit(GearKit.clean(StringArgumentType.getString(context, KIT)), StarterGear.capture(context.getSource().getPlayerOrException().getInventory()));
+            if (!Kits.get().put(kit)) {
+                context.getSource().sendFailure(Component.translatable("message.projectnemesis.kit.too_many", Kits.MOST));
+                return 0;
+            }
+            Squads.get(context.getSource().getServer()).kitChanged(kit.name(), kit);
+            return tell(context.getSource(), Component.translatable("message.projectnemesis.kit.saved", kit.name()));
+        })));
+        root.then(Commands.literal("delete").then(Commands.argument(KIT, StringArgumentType.string()).suggests(KITS).executes(context -> {
+            GearKit kit = kit(context);
+            Kits.get().remove(kit.name());
+            return tell(context.getSource(), line("kit.deleted", kit.name()));
+        })));
+        root.then(Commands.literal("give").then(Commands.argument(WHO, StringArgumentType.string()).suggests(GROUPS)
+                .then(Commands.argument(KIT, StringArgumentType.string()).suggests(KITS).executes(context -> {
+                    Squads squads = Squads.get(context.getSource().getServer());
+                    Group group = group(context);
+                    GearKit kit = kit(context);
+                    squads.equip(group, GearChoice.of(kit));
+                    return tell(context.getSource(), line("kit.given", CommanderItem.name(squads, group), kit.name()));
+                }))));
+        root.then(Commands.literal("gear").then(Commands.argument(WHO, StringArgumentType.string()).suggests(GROUPS).then(fixedGear())));
+        return root;
+    }
+
+    /** The choices that are no kits: iron, the same as the player, a random kit and so on. */
+    private static RequiredArgumentBuilder<CommandSourceStack, String> fixedGear() {
+        return Commands.argument("gear", StringArgumentType.word()).suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                Stream.of(Loadout.values()).filter(loadout -> loadout != Loadout.KIT).map(loadout -> loadout.name().toLowerCase(Locale.ROOT)), builder)).executes(context -> {
+                    Loadout loadout = Loadout.byName(StringArgumentType.getString(context, "gear"));
+                    Squads squads = Squads.get(context.getSource().getServer());
+                    Group group = group(context);
+                    GearChoice choice = loadout == Loadout.LIKE_ME ? new GearChoice(loadout, "", StarterGear.like(context.getSource().getPlayerOrException())) : GearChoice.of(loadout);
+                    squads.equip(group, choice);
+                    return tell(context.getSource(), line("kit.given", CommanderItem.name(squads, group), choice.describe()));
+                });
+    }
+
+    private static GearKit kit(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        GearKit kit = Kits.get().byName(StringArgumentType.getString(context, KIT));
+        if (kit == null) {
+            throw NO_KIT.create();
+        }
+        return kit;
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> about(String word, Action action) {

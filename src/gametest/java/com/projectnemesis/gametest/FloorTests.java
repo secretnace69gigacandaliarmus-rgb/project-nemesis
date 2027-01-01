@@ -204,6 +204,10 @@ public final class FloorTests {
         int[] stuck = {0};
         helper.onEachTick(() -> {
             clock[0]++;
+            NemesisConfig.DEBUG.set(!what.startsWith("hunts on") && clock[0] > 300);
+            if (clock[0] > 300 && clock[0] < 420 && clock[0] % 4 == 0 && NemesisConfig.DEBUG.get()) {
+                ProjectNemesis.LOGGER.info("[Look] {} {}: {} holds {} on ground {} {}", what, name, where(arena, body), body.getMainHandItem(), body.onGround(), body.nemesisBrain().hunter().navigator().isWorking());
+            }
             stuck[0] = Math.max(stuck[0], body.nemesisBrain().hunter().stuck());
             if (prey.getHealth() < 995.0F || clock[0] >= limit) {
                 note(what, name, (clock[0] >= limit ? "NO, " + where(arena, body) : "after " + clock[0]) + (stuck[0] > 40 ? ", stuck for " + stuck[0] : ""));

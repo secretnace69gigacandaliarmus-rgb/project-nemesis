@@ -1,0 +1,89 @@
+OK      Steve has wide arms
+OK      Alex has slim arms
+OK      Nemesis wears projectnemesis:textures/entity/nemesis.png
+OK      Nemesis is as tall and as wide as the player
+OK      Nemesis_2 wears projectnemesis:textures/entity/nemesis.png
+OK      Nemesis_2 is as tall and as wide as the player
+OK      Nemesis_22 wears projectnemesis:skins/84a856d37cbdc9bc80ce5894e5aa16bcd230401e
+OK      Nemesis_22 is as tall and as wide as the player
+OK      Nemesis_23 wears projectnemesis:skins/5cfc4ee4e14a2106d8b49aac7fad553f4ba9f936
+OK      Nemesis_23 is as tall and as wide as the player
+OK      Two of them wear their own skin
+OK      He brings the same gear as the player
+OK      He hit 12 times, from at most 2.78 blocks as seen on the screen
+OK      The player hit him 17 times
+OK      Fastest movement on the screen: 0.46 blocks in a tick
+OK      He sounds like a player: [minecraft:block.grass.step, minecraft:entity.generic.eat, minecraft:entity.player.attack.crit, minecraft:entity.player.attack.knockback, minecraft:entity.player.attack.nodamage, minecraft:entity.player.attack.strong, minecraft:entity.player.attack.sweep, minecraft:entity.player.burp, minecraft:entity.player.hurt, minecraft:item.armor.equip_iron, minecraft:ui.toast.in, minecraft:ui.toast.out]
+OK      No monster sounds
+NOTE    Server time per tick: 3.6 ms
+OK      All button labels of NemesisEditorScreen fit in en_us
+OK      All button labels of NemesisEditorScreen fit in de_de
+OK      The preview stays on the client until it is saved
+OK      The editor shows the saved values
+OK      Cancel changes nothing
+OK      The hint in the gear window fits in en_us
+OK      The hint in the gear window fits in de_de
+OK      All button labels of BrainScreen fit in en_us
+OK      All button labels of BrainScreen fit in de_de
+NOTE    Testspieler: 1154 imagined fights, chance 0.7909836 -> 0.7909836, predicts 0.7708334
+OK      The same one comes back and remembers the player
+OK      A new one has the same name and skin: Appearance[name=Varok, color=#FF5555, nameVisible=true, skin=file:steve.png, arms=AUTO]
+OK      A new one has the same gear
+OK      A new one has a brain of his own
+NOTE    Skin of Notch: READY, Skin of Notch
+OK      All button labels of CommanderScreen fit in en_us
+OK      All button labels of CommanderScreen fit in de_de
+OK      All button labels of CommanderScreen fit in en_us
+OK      All button labels of CommanderScreen fit in de_de
+OK      All button labels of CommanderScreen fit in en_us
+OK      All button labels of CommanderScreen fit in de_de
+OK      All button labels of CommanderScreen fit in en_us
+OK      All button labels of CommanderScreen fit in de_de
+OK      All button labels of CommanderScreen fit in en_us
+OK      All button labels of CommanderScreen fit in de_de
+OK      All button labels of CommanderScreen fit in en_us
+OK      All button labels of CommanderScreen fit in de_de
+OK      All button labels of CommanderScreen fit in en_us
+OK      All button labels of CommanderScreen fit in de_de
+OK      All button labels of KitScreen fit in en_us
+OK      All button labels of KitScreen fit in de_de
+OK      All button labels of CommanderScreen fit in en_us
+OK      All button labels of CommanderScreen fit in de_de
+OK      All button labels of CommanderScreen fit in en_us
+OK      All button labels of CommanderScreen fit in de_de
+OK      All button labels of CommanderScreen fit in en_us
+OK      All button labels of CommanderScreen fit in de_de
+OK      All button labels of CommanderScreen fit in en_us
+OK      All button labels of CommanderScreen fit in de_de
+OK      All button labels of CommanderScreen fit in en_us
+OK      All button labels of CommanderScreen fit in de_de
+OK      All button labels of CommanderScreen fit in en_us
+OK      All button labels of CommanderScreen fit in de_de
+OK      All button labels of CommanderScreen fit in en_us
+OK      All button labels of CommanderScreen fit in de_de
+OK      All button labels of KitScreen fit in en_us
+OK      All button labels of KitScreen fit in de_de
+OK      Nobody runs after a player in creative mode
+OK      The treasure belongs to the thieves now
+OK      The game starts
+OK      The boss fight starts
+OK      All labels of the director mode fit in en_us
+OK      All labels of the director mode fit in de_de
+OK      A click selects him: 1 selected, this is Target[nemesis=534cd90c-5865-43cb-b068-ec5d15158e64, entity=null, treasure=null, point=-1, insert=-1, block=MutableBlockPos{x=-11, y=-61, z=6}, stand=BlockPos{x=-11, y=-60, z=6}]
+OK      All labels of the director mode fit in en_us
+OK      All labels of the director mode fit in de_de
+OK      All labels of the director mode fit in en_us
+OK      All labels of the director mode fit in de_de
+OK      All labels of the director mode fit in en_us
+OK      All labels of the director mode fit in de_de
+OK      Clicks draw a path: Route[dimension=ResourceKey[minecraft:dimension / minecraft:overworld], points=[BlockPos{x=-4, y=-60, z=2}, BlockPos{x=-3, y=-60, z=16}, BlockPos{x=5, y=-60, z=16}], end=CARRY_ON, runs=true]
+OK      A path can be changed with the mouse: Route[dimension=ResourceKey[minecraft:dimension / minecraft:overworld], points=[BlockPos{x=-5, y=-60, z=3}, BlockPos{x=-3, y=-60, z=16}, BlockPos{x=1, y=-60, z=14}, BlockPos{x=5, y=-60, z=16}], end=CARRY_ON, runs=true]
+OK      All labels of the director mode fit in en_us
+OK      All labels of the director mode fit in de_de
+OK      The menu on a place: [His view (V), Give an order..., Inventory, Draw path, Switch off, Send away]
+OK      He flies like a spectator
+OK      All labels of the director mode fit in en_us
+OK      All labels of the director mode fit in de_de
+OK      All labels of the director mode fit in en_us
+OK      All labels of the director mode fit in de_de
+OK      All 426 steps were reached

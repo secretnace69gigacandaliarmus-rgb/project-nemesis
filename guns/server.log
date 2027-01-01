@@ -1,0 +1,513 @@
+2027-01-01 19:27:47,657 main WARN Advanced terminal features are not available in this environment
+[19:27:47] [main/INFO] [cp.mo.mo.Launcher/MODLAUNCHER]: ModLauncher running: args [--launchTarget, forgeserver, --fml.forgeVersion, 47.3.0, --fml.mcVersion, 1.20.1, --fml.forgeGroup, net.minecraftforge, --fml.mcpVersion, 20230612.114412, nogui]
+[19:27:47] [main/INFO] [cp.mo.mo.Launcher/MODLAUNCHER]: ModLauncher 10.0.9+10.0.9+main.dcd20f30 starting: java version 17.0.21.1 by Eclipse Adoptium; OS Linux arch amd64 version 7.0.0-1024-azure
+[19:27:47] [main/WARN] [ne.mi.fm.lo.FMLConfig/CORE]: Configuration file /home/runner/work/project-nemesis/project-nemesis/run-gun-test/config/fml.toml is not correct. Correcting
+[19:27:47] [main/INFO] [ne.mi.fm.lo.FMLConfig/CORE]: Incorrect key [earlyWindowSkipGLVersions] was corrected from null to []
+[19:27:47] [main/INFO] [ne.mi.fm.lo.FMLConfig/CORE]: Incorrect key [earlyWindowSquir] was corrected from null to false
+[19:27:47] [main/INFO] [ne.mi.fm.lo.FMLConfig/CORE]: Incorrect key [earlyWindowShowCPU] was corrected from null to false
+[19:27:47] [main/INFO] [ne.mi.fm.lo.ImmediateWindowHandler/]: ImmediateWindowProvider not loading because launch target is forgeserver
+[19:27:47] [main/INFO] [mixin/]: SpongePowered MIXIN Subsystem Version=0.8.5 Source=union:/home/runner/work/project-nemesis/project-nemesis/run-gun-test/libraries/org/spongepowered/mixin/0.8.5/mixin-0.8.5.jar%2365!/ Service=ModLauncher Env=SERVER
+[19:27:48] [main/WARN] [ne.mi.fm.lo.mo.ModFileParser/LOADING]: Mod file /home/runner/work/project-nemesis/project-nemesis/run-gun-test/libraries/net/minecraftforge/fmlcore/1.20.1-47.3.0/fmlcore-1.20.1-47.3.0.jar is missing mods.toml file
+[19:27:48] [main/WARN] [ne.mi.fm.lo.mo.ModFileParser/LOADING]: Mod file /home/runner/work/project-nemesis/project-nemesis/run-gun-test/libraries/net/minecraftforge/javafmllanguage/1.20.1-47.3.0/javafmllanguage-1.20.1-47.3.0.jar is missing mods.toml file
+[19:27:48] [main/WARN] [ne.mi.fm.lo.mo.ModFileParser/LOADING]: Mod file /home/runner/work/project-nemesis/project-nemesis/run-gun-test/libraries/net/minecraftforge/lowcodelanguage/1.20.1-47.3.0/lowcodelanguage-1.20.1-47.3.0.jar is missing mods.toml file
+[19:27:48] [main/WARN] [ne.mi.fm.lo.mo.ModFileParser/LOADING]: Mod file /home/runner/work/project-nemesis/project-nemesis/run-gun-test/libraries/net/minecraftforge/mclanguage/1.20.1-47.3.0/mclanguage-1.20.1-47.3.0.jar is missing mods.toml file
+[19:27:48] [main/INFO] [ne.mi.fm.lo.mo.JarInJarDependencyLocator/]: Found 8 dependencies adding them to mods collection
+[19:27:49] [main/INFO] [mixin/]: Compatibility level set to JAVA_17
+[19:27:49] [main/INFO] [cp.mo.mo.LaunchServiceHandler/MODLAUNCHER]: Launching target 'forgeserver' with arguments [nogui]
+[19:27:50] [main/INFO] [MixinExtras|Service/]: Initializing MixinExtras via com.llamalad7.mixinextras.service.MixinExtrasServiceImpl(version=0.3.6).
+[19:27:53] [modloading-worker-0/INFO] [ne.mi.co.ForgeMod/FORGEMOD]: Forge mod loading, version 47.3.0, for MC 1.20.1 with MCP 20230612.114412
+[19:27:53] [modloading-worker-0/INFO] [ne.mi.co.MinecraftForge/FORGE]: MinecraftForge v47.3.0 Initialized
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Configuration file /home/runner/work/project-nemesis/project-nemesis/run-gun-test/config/tacz-common.toml is not correct. Correcting
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key gun was corrected from null to its default, SimpleCommentedConfig:{}. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key gun.DefaultGunFireSoundDistance was corrected from null to its default, 64. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key gun.DefaultGunSilenceSoundDistance was corrected from null to its default, 16. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key gun.DefaultGunOtherSoundDistance was corrected from null to its default, 16. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key gun.EnableGunSoundAnger was corrected from null to its default, true. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key gun.DefaultGunSoundNeutralMobAngerDistance was corrected from null to its default, 24. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key gun.DefaultGunSoundHostileMobAngerDistance was corrected from null to its default, 32. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key gun.CreativePlayerConsumeAmmo was corrected from null to its default, true. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key gun.AutoReloadWhenRespawn was corrected from null to its default, false. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key ammo was corrected from null to its default, SimpleCommentedConfig:{}. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key ammo.ExplosiveAmmoDestroysBlock was corrected from null to its default, true. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key ammo.ExplosiveAmmoFire was corrected from null to its default, false. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key ammo.ExplosiveAmmoKnockBack was corrected from null to its default, true. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key ammo.ExplosiveAmmoVisibleDistance was corrected from null to its default, 192. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key ammo.PassThroughBlocks was corrected from null to its default, []. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key ammo.DestroyGlass was corrected from null to its default, true. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key ammo.DestroyBlocks was corrected from null to its default, [#forge:glass, #forge:glass_panes]. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key ammo.DestroyBlockHardnessThreshold was corrected from null to its default, 1.0. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key ammo.IgniteBlock was corrected from null to its default, true. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key ammo.IgniteEntity was corrected from null to its default, true. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key ammo.IgnoreTeamFriendlyFire was corrected from null to its default, false. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key ammo.EnableBulletDamageIgnoreList was corrected from null to its default, false. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key ammo.BulletDamageIgnoreList was corrected from null to its default, [minecraft:painting, minecraft:item_frame, minecraft:glow_item_frame]. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key ammo.GlobalBulletSpeedModifier was corrected from null to its default, 2.0. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key other was corrected from null to its default, SimpleCommentedConfig:{}. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key other.DefaultPackDebug was corrected from null to its default, false. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key other.TargetSoundDistance was corrected from null to its default, 128. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key other.ServerHitboxOffset was corrected from null to its default, 3.0. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key other.ServerHitboxLatencyFix was corrected from null to its default, true. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key other.ServerHitboxLatencyMaxSaveMs was corrected from null to its default, 1000.0. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Configuration file /home/runner/work/project-nemesis/project-nemesis/run-gun-test/config/projectnemesis-common.toml is not correct. Correcting
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key fight was corrected from null to its default, SimpleCommentedConfig:{}. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key fight.difficulty was corrected from null to its default, NORMAL. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key fight.courage was corrected from null to its default, 1.0. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key fight.calm was corrected from null to its default, 1.4. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key learning.dreamDecisions was corrected from null to its default, 250000. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key learning.dreamCpuShare was corrected from null to its default, 0.8. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key learning.experienceFactor was corrected from null to its default, 1.0. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key learning.momentsPerPlayer was corrected from null to its default, 4000. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key learning.maxPlayersRemembered was corrected from null to its default, 32. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key learning.maxMobsRemembered was corrected from null to its default, 48. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key hunt was corrected from null to its default, SimpleCommentedConfig:{}. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key hunt.hunting was corrected from null to its default, true. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key hunt.otherDimensions was corrected from null to its default, true. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key hunt.digging was corrected from null to its default, true. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key hunt.building was corrected from null to its default, true. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key hunt.peaceAfterWin was corrected from null to its default, 60. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key hunt.loadedChunks was corrected from null to its default, 3. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key return.returns was corrected from null to its default, true. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key return.maxSeconds was corrected from null to its default, 600. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key return.distance was corrected from null to its default, 120. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key return.starterGearDrops was corrected from null to its default, false. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key return.gearLikePrey was corrected from null to its default, true. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key teams was corrected from null to its default, SimpleCommentedConfig:{}. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key teams.commanderForEveryone was corrected from null to its default, false. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key teams.guardsCatchUp was corrected from null to its default, true. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key teams.treasureDistance was corrected from null to its default, 60. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key teams.searchMilliseconds was corrected from null to its default, 5.0. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key world.mostAtOnce was corrected from null to its default, 16. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key world.appearsByHimself was corrected from null to its default, false. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key world.appearsAfterMinutes was corrected from null to its default, 60. 
+[19:27:54] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key world.debugLog was corrected from null to its default, false. 
+[19:27:54] [main/INFO] [co.pr.ProjectNemesis/]: Found Timeless and Classics Zero, Nemesis can use its guns
+[19:27:54] [main/INFO] [tacz/SYNCED_ENTITY_DATA_TAC_COPY]: Registered synced data key tacz:shoot_cool_down for minecraft:living_entity
+[19:27:54] [main/INFO] [tacz/SYNCED_ENTITY_DATA_TAC_COPY]: Registered synced data key tacz:melee_cool_down for minecraft:living_entity
+[19:27:54] [main/INFO] [tacz/SYNCED_ENTITY_DATA_TAC_COPY]: Registered synced data key tacz:reload_state for minecraft:living_entity
+[19:27:54] [main/INFO] [tacz/SYNCED_ENTITY_DATA_TAC_COPY]: Registered synced data key tacz:aiming_progress for minecraft:living_entity
+[19:27:54] [main/INFO] [tacz/SYNCED_ENTITY_DATA_TAC_COPY]: Registered synced data key tacz:draw_cool_down for minecraft:living_entity
+[19:27:54] [main/INFO] [tacz/SYNCED_ENTITY_DATA_TAC_COPY]: Registered synced data key tacz:is_aiming for minecraft:living_entity
+[19:27:54] [main/INFO] [tacz/SYNCED_ENTITY_DATA_TAC_COPY]: Registered synced data key tacz:sprint_time for minecraft:living_entity
+[19:27:54] [main/INFO] [tacz/SYNCED_ENTITY_DATA_TAC_COPY]: Registered synced data key tacz:is_bolting for minecraft:living_entity
+[19:27:54] [main/INFO] [tacz/SYNCED_ENTITY_DATA_TAC_COPY]: Registered synced data key tacz:throwable_using for minecraft:living_entity
+[19:27:54] [Forge Version Check/INFO] [ne.mi.fm.VersionChecker/]: [forge] Starting version check at https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json
+[19:27:54] [Forge Version Check/INFO] [ne.mi.fm.VersionChecker/]: [forge] Found status: OUTDATED Current: 47.3.0 Target: 47.4.32
+[19:27:55] [main/INFO] [mojang/YggdrasilAuthenticationService]: Environment: authHost='https://authserver.mojang.com', accountsHost='https://api.mojang.com', sessionHost='https://sessionserver.mojang.com', servicesHost='https://api.minecraftservices.com', name='PROD'
+[19:27:55] [main/WARN] [minecraft/VanillaPackResourcesBuilder]: Assets URL 'union:/home/runner/work/project-nemesis/project-nemesis/run-gun-test/libraries/net/minecraft/server/1.20.1-20230612.114412/server-1.20.1-20230612.114412-srg.jar%23107!/assets/.mcassetsroot' uses unexpected schema
+[19:27:55] [main/WARN] [minecraft/VanillaPackResourcesBuilder]: Assets URL 'union:/home/runner/work/project-nemesis/project-nemesis/run-gun-test/libraries/net/minecraft/server/1.20.1-20230612.114412/server-1.20.1-20230612.114412-srg.jar%23107!/data/.mcassetsroot' uses unexpected schema
+[19:27:55] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Configuration file /home/runner/work/project-nemesis/project-nemesis/run-gun-test/tacz/tacz-pre.toml is not correct. Correcting
+[19:27:55] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key gunpack was corrected from null to its default, SimpleCommentedConfig:{}. 
+[19:27:55] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key gunpack.DefaultPackDebug was corrected from null to its default, false. 
+[19:27:55] [main/INFO] [tacz/]: Exporting resource pack /assets/tacz/custom/tacz_default_gun to /home/runner/work/project-nemesis/project-nemesis/run-gun-test/tacz/tacz_default_gun
+[19:27:55] [main/INFO] [tacz/GunPackFinder]: Start scanning for gun packs in /home/runner/work/project-nemesis/project-nemesis/run-gun-test/tacz
+[19:27:55] [main/INFO] [tacz/GunPackFinder]: - tacz_default_gun, Main namespace: tacz
+[19:27:55] [main/INFO] [tacz/GunPackFinder]: Found 1 possible gunpack(s) and added them to resource set.
+[19:27:55] [main/INFO] [minecraft/MinecraftServer]: Found new data pack tacz_resources, loading it automatically
+[19:27:57] [main/INFO] [minecraft/RecipeManager]: Loaded 8 recipes
+[19:27:57] [main/INFO] [minecraft/AdvancementList]: Loaded 1294 advancements
+[19:27:57] [main/INFO] [tacz/]: Prepared gun pack sync: 205759 bytes -> 27299 compressed bytes, 1 part(s)
+[19:27:57] [Server thread/INFO] [minecraft/DedicatedServer]: Starting minecraft server version 1.20.1
+[19:27:57] [Server thread/INFO] [minecraft/DedicatedServer]: Loading properties
+[19:27:57] [Server thread/INFO] [minecraft/DedicatedServer]: Default game type: SURVIVAL
+[19:27:57] [Server thread/INFO] [minecraft/MinecraftServer]: Generating keypair
+[19:27:57] [Server thread/INFO] [minecraft/DedicatedServer]: Starting Minecraft server on *:25565
+[19:27:57] [Server thread/INFO] [minecraft/ServerConnectionListener]: Using epoll channel type
+[19:27:57] [Server thread/WARN] [minecraft/DedicatedServer]: **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+[19:27:57] [Server thread/WARN] [minecraft/DedicatedServer]: The server will make no attempt to authenticate usernames. Beware.
+[19:27:57] [Server thread/WARN] [minecraft/DedicatedServer]: While this makes the game possible to play without internet access, it also opens up the ability for hackers to connect with any username they choose.
+[19:27:57] [Server thread/WARN] [minecraft/DedicatedServer]: To change this, set "online-mode" to "true" in the server.properties file.
+[19:27:57] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Configuration file ./world/serverconfig/tacz-server.toml is not correct. Correcting
+[19:27:57] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key interact_key was corrected from null to its default, SimpleCommentedConfig:{}. 
+[19:27:57] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key interact_key.InteractKeyWhitelistBlocks was corrected from null to its default, []. 
+[19:27:57] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key interact_key.InteractKeyWhitelistEntities was corrected from null to its default, []. 
+[19:27:57] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key interact_key.InteractKeyBlacklistBlocks was corrected from null to its default, []. 
+[19:27:57] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key interact_key.InteractKeyBlacklistEntities was corrected from null to its default, []. 
+[19:27:57] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key gun_pegboard was corrected from null to its default, SimpleCommentedConfig:{}. 
+[19:27:57] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key gun_pegboard.GunPegboardWhitelistItems was corrected from null to its default, []. 
+[19:27:57] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key gun_pegboard.GunPegboardBlacklistItems was corrected from null to its default, []. 
+[19:27:57] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key base_multiplier was corrected from null to its default, SimpleCommentedConfig:{}. 
+[19:27:57] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key base_multiplier.DamageBaseMultiplier was corrected from null to its default, 1.0. 
+[19:27:57] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key base_multiplier.ArmorIgnoreBaseMultiplier was corrected from null to its default, 1.0. 
+[19:27:57] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key base_multiplier.HeadShotBaseMultiplier was corrected from null to its default, 1.0. 
+[19:27:57] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key base_multiplier.WeightSpeedMultiplier was corrected from null to its default, 0.015. 
+[19:27:57] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key misc was corrected from null to its default, SimpleCommentedConfig:{}. 
+[19:27:57] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key misc.HeadShotAABB was corrected from null to its default, []. 
+[19:27:57] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key misc.AmmoBoxStackSize was corrected from null to its default, 3. 
+[19:27:57] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key misc.ClientGunPackDownloadUrls was corrected from null to its default, []. 
+[19:27:57] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key misc.EnableCrawl was corrected from null to its default, true. 
+[19:27:57] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key misc.EnableCrawlWithoutGun was corrected from null to its default, true. 
+[19:27:57] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key misc.CrawlMaxUpAngle was corrected from null to its default, 45.0. 
+[19:27:57] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key misc.CrawlMaxDownAngle was corrected from null to its default, 30.0. 
+[19:27:57] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key misc.UseHipFireInaccuracyWhileAirborne was corrected from null to its default, false. 
+[19:27:57] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key misc.EnableDefaultGunSmithTableFilter was corrected from null to its default, true. 
+[19:27:57] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key misc.BulletHitBlockEffectSendDistance was corrected from null to its default, 128. 
+[19:27:57] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key misc.ServerShootNetworkCheck was corrected from null to its default, true. 
+[19:27:57] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key misc.ServerShootCooldownCheck was corrected from null to its default, true. 
+[19:27:57] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Configuration file ./world/serverconfig/forge-server.toml is not correct. Correcting
+[19:27:57] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key server was corrected from null to its default, SimpleCommentedConfig:{}. 
+[19:27:57] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key server.removeErroringBlockEntities was corrected from null to its default, false. 
+[19:27:57] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key server.removeErroringEntities was corrected from null to its default, false. 
+[19:27:57] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key server.fullBoundingBoxLadders was corrected from null to its default, false. 
+[19:27:57] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key server.zombieBaseSummonChance was corrected from null to its default, 0.1. 
+[19:27:57] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key server.zombieBabyChance was corrected from null to its default, 0.05. 
+[19:27:57] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key server.permissionHandler was corrected from null to its default, forge:default_handler. 
+[19:27:57] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key server.advertiseDedicatedServerToLan was corrected from null to its default, true. 
+[19:27:57] [Server thread/INFO] [minecraft/DedicatedServer]: Preparing level "world"
+[19:27:58] [Server thread/INFO] [minecraft/MinecraftServer]: Preparing start region for dimension minecraft:overworld
+[19:27:58] [Worker-Main-2/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 0%
+[19:27:58] [Worker-Main-2/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 0%
+[19:27:59] [Worker-Main-1/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 22%
+[19:27:59] [Worker-Main-1/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 89%
+[19:27:59] [Server thread/INFO] [minecraft/LoggerChunkProgressListener]: Time elapsed: 1572 ms
+[19:27:59] [Server thread/INFO] [minecraft/DedicatedServer]: Done (2.026s)! For help, type "help"
+[19:27:59] [Server thread/INFO] [ne.mi.se.pe.PermissionAPI/]: Successfully initialized permission handler forge:default_handler
+[19:28:04] [Server thread/INFO] [GunTest/]: Scene arsenal
+[19:28:05] [Server thread/INFO] [minecraft/PlayerList]: Nemesis[embedded] logged in with entity id 1 at (0.0, -60.0, 0.0)
+[19:28:05] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis joined the game
+[19:28:05] [Server thread/INFO] [GunTest/]: OK      The gun mod was found
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:m1897               damage 32.0 x8 pierce 0.25 head 1.3, range 16 (0.88), every 7.0 ticks, 5 bullets (6 loaded, 60 as ammo), reload 40, scatter 3.7/3.50, 15.0 blocks/tick, zoom 3.6 draw 5.0 sprint 2.6 kick 2.25 weight 0.05 slow 0.10
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:mrad                damage 45.0 x1 pierce 0.75 head 2.5, range 96 (0.89), every 28.9 ticks, 10 bullets (11 loaded, 60 as ammo), reload 83, scatter 5.3/0.05, 57.5 blocks/tick, zoom 5.6 draw 20.8 sprint 4.0 kick 3.00 weight 0.10 slow 0.30
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:fn_evolys           damage 12.0 x1 pierce 0.40 head 1.6, range 40 (0.67), every 1.6 ticks, 75 bullets (75 loaded, 60 as ammo), reload 115, scatter 5.6/0.17, 28.0 blocks/tick, zoom 5.0 draw 20.0 sprint 5.0 kick 0.75 weight 0.08 slow 0.25
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:m1866               damage 12.0 x1 pierce 0.00 head 1.8, range 12 (0.75), every 7.4 ticks, 5 bullets (6 loaded, 60 as ammo), reload 40, scatter 2.5/0.12, 19.0 blocks/tick, zoom 3.8 draw 12.0 sprint 2.0 kick 2.00 weight 0.06 slow 0.20
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:rpk                 damage 10.0 x1 pierce 0.30 head 1.5, range 48 (0.80), every 2.0 ticks, 40 bullets (41 loaded, 60 as ammo), reload 55, scatter 4.3/0.15, 34.0 blocks/tick, zoom 3.4 draw 13.4 sprint 4.6 kick 0.75 weight 0.07 slow 0.20
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:pkm                 damage 13.0 x1 pierce 0.45 head 1.6, range 45 (0.77), every 1.8 ticks, 75 bullets (75 loaded, 60 as ammo), reload 180, scatter 6.3/0.20, 30.0 blocks/tick, zoom 6.0 draw 24.6 sprint 5.6 kick 1.10 weight 0.12 slow 0.30
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:sks_tactical        damage 12.0 x1 pierce 0.25 head 2.0, range 55 (0.83), every 2.6 ticks, 10 bullets (11 loaded, 60 as ammo), reload 44, scatter 7.8/0.08, 34.0 blocks/tick, zoom 4.0 draw 9.6 sprint 4.4 kick 1.70 weight 0.06 slow 0.20
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:m700                damage 24.0 x1 pierce 0.50 head 2.0, range 48 (0.79), every 21.7 ticks, 5 bullets (6 loaded, 60 as ammo), reload 45, scatter 5.5/0.08, 38.0 blocks/tick, zoom 6.0 draw 7.0 sprint 4.0 kick 3.25 weight 0.10 slow 0.50
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:mcx_spear_lt        damage 8.0 x1 pierce 0.20 head 1.5, range 20 (0.88), every 1.2 ticks, 30 bullets (31 loaded, 60 as ammo), reload 45, scatter 4.4/0.10, 24.0 blocks/tick, zoom 4.0 draw 9.4 sprint 3.2 kick 0.73 weight 0.05 slow 0.15
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:hcar                damage 18.0 x1 pierce 0.40 head 1.5, range 32 (0.83), every 3.4 ticks, 20 bullets (21 loaded, 60 as ammo), reload 58, scatter 5.5/0.17, 35.0 blocks/tick, zoom 5.0 draw 11.4 sprint 5.0 kick 1.35 weight 0.08 slow 0.30
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:deagle              damage 16.0 x1 pierce 0.25 head 1.8, range 15 (0.88), every 4.0 ticks, 7 bullets (8 loaded, 60 as ammo), reload 33, scatter 4.3/0.10, 17.0 blocks/tick, zoom 4.0 draw 6.6 sprint 2.0 kick 0.95 weight 0.03 slow 0.10
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:fn_fal              damage 13.0 x1 pierce 0.40 head 1.8, range 45 (0.77), every 3.4 ticks, 20 bullets (21 loaded, 60 as ammo), reload 42, scatter 6.3/0.10, 35.0 blocks/tick, zoom 4.0 draw 8.4 sprint 4.0 kick 1.35 weight 0.07 slow 0.20
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:m4a1                damage 7.0 x1 pierce 0.20 head 1.5, range 32 (0.86), every 1.5 ticks, 30 bullets (31 loaded, 60 as ammo), reload 37, scatter 5.3/0.10, 27.0 blocks/tick, zoom 4.0 draw 6.0 sprint 3.6 kick 0.55 weight 0.05 slow 0.15
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:m107                damage 50.0 x1 pierce 0.50 head 1.5, range 65 (0.80), every 4.8 ticks, 10 bullets (11 loaded, 60 as ammo), reload 87, scatter 5.3/0.05, 40.0 blocks/tick, zoom 7.0 draw 26.0 sprint 6.6 kick 6.25 weight 0.16 slow 0.65
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:ump45               damage 10.0 x1 pierce 0.20 head 1.5, range 30 (0.70), every 1.8 ticks, 25 bullets (26 loaded, 60 as ammo), reload 43, scatter 3.6/0.20, 19.0 blocks/tick, zoom 3.6 draw 10.6 sprint 3.0 kick 0.50 weight 0.04 slow 0.10
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:spas_12             damage 48.0 x8 pierce 0.25 head 1.3, range 15 (0.83), every 10.0 ticks, 5 bullets (6 loaded, 60 as ammo), reload 84, scatter 2.9/2.60, 15.0 blocks/tick, zoom 4.2 draw 5.0 sprint 2.6 kick 4.25 weight 0.07 slow 0.20
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:m95                 damage 75.0 x1 pierce 0.75 head 2.5, range 75 (0.87), every 36.5 ticks, 5 bullets (6 loaded, 60 as ammo), reload 81, scatter 5.3/0.05, 40.0 blocks/tick, zoom 7.4 draw 20.6 sprint 4.0 kick 5.50 weight 0.16 slow 0.40
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:svd                 damage 19.0 x1 pierce 0.45 head 1.8, range 72 (0.89), every 6.7 ticks, 10 bullets (11 loaded, 60 as ammo), reload 49, scatter 7.8/0.08, 42.5 blocks/tick, zoom 5.0 draw 12.6 sprint 4.4 kick 2.00 weight 0.06 slow 0.50
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:taurus943           damage 8.0 x1 pierce 0.00 head 2.0, range 12 (0.75), every 6.0 ticks, 8 bullets (8 loaded, 60 as ammo), reload 145, scatter 1.3/0.10, 15.0 blocks/tick, zoom 3.2 draw 6.6 sprint 2.0 kick 0.60 weight 0.01 slow 0.10
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:mk14                damage 16.0 x1 pierce 0.50 head 1.8, range 60 (0.84), every 4.0 ticks, 10 bullets (11 loaded, 60 as ammo), reload 41, scatter 5.8/0.05, 34.0 blocks/tick, zoom 4.2 draw 9.4 sprint 4.4 kick 1.75 weight 0.08 slow 0.15
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:spr15hb             damage 11.0 x1 pierce 0.30 head 2.0, range 40 (0.82), every 4.0 ticks, 15 bullets (16 loaded, 60 as ammo), reload 34, scatter 3.7/0.03, 45.0 blocks/tick, zoom 4.0 draw 8.6 sprint 3.2 kick 0.65 weight 0.05 slow 0.50
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:hk416d              damage 7.0 x1 pierce 0.20 head 1.5, range 20 (0.79), every 1.3 ticks, 30 bullets (31 loaded, 60 as ammo), reload 40, scatter 4.9/0.10, 31.0 blocks/tick, zoom 4.0 draw 9.4 sprint 3.2 kick 0.63 weight 0.05 slow 0.15
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:urgi                damage 7.5 x1 pierce 0.25 head 1.5, range 36 (0.80), every 1.6 ticks, 30 bullets (31 loaded, 60 as ammo), reload 37, scatter 4.8/0.10, 35.0 blocks/tick, zoom 4.0 draw 6.0 sprint 3.6 kick 0.40 weight 0.05 slow 0.15
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:m249                damage 7.0 x1 pierce 0.30 head 1.5, range 35 (0.79), every 1.6 ticks, 75 bullets (75 loaded, 60 as ammo), reload 118, scatter 5.4/0.17, 35.0 blocks/tick, zoom 6.0 draw 20.0 sprint 5.0 kick 0.40 weight 0.12 slow 0.25
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:b93r                damage 7.5 x1 pierce 0.20 head 1.3, range 16 (0.80), every 2.7 ticks, 20 bullets (21 loaded, 60 as ammo), reload 36, scatter 2.8/0.17, 19.0 blocks/tick, zoom 3.2 draw 6.6 sprint 2.0 kick 0.65 weight 0.02 slow 0.00
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:ai_awp              damage 50.0 x1 pierce 0.60 head 2.0, range 80 (0.90), every 25.0 ticks, 5 bullets (6 loaded, 60 as ammo), reload 45, scatter 5.3/0.05, 57.5 blocks/tick, zoom 6.6 draw 7.0 sprint 4.0 kick 3.50 weight 0.10 slow 0.40
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:m16a4               damage 8.0 x1 pierce 0.25 head 1.4, range 32 (0.88), every 2.0 ticks, 30 bullets (31 loaded, 60 as ammo), reload 37, scatter 4.1/0.12, 36.0 blocks/tick, zoom 4.4 draw 8.6 sprint 3.0 kick 0.45 weight 0.05 slow 0.20
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:m9a4                damage 7.5 x1 pierce 0.25 head 1.4, range 20 (0.73), every 2.7 ticks, 17 bullets (18 loaded, 60 as ammo), reload 35, scatter 2.3/0.20, 19.0 blocks/tick, zoom 3.2 draw 6.6 sprint 1.0 kick 0.85 weight 0.01 slow 0.00
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:qr_24               damage 7.0 x1 pierce 0.10 head 1.5, range 25 (0.86), every 1.4 ticks, 32 bullets (33 loaded, 60 as ammo), reload 44, scatter 4.3/0.10, 32.5 blocks/tick, zoom 4.2 draw 12.0 sprint 3.6 kick 0.55 weight 0.05 slow 0.15
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:ak47                damage 9.0 x1 pierce 0.25 head 1.5, range 30 (0.83), every 2.0 ticks, 30 bullets (31 loaded, 60 as ammo), reload 40, scatter 4.8/0.15, 25.0 blocks/tick, zoom 4.4 draw 7.0 sprint 4.0 kick 0.80 weight 0.05 slow 0.20
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:m16a1               damage 8.5 x1 pierce 0.25 head 1.5, range 45 (0.82), every 1.7 ticks, 20 bullets (21 loaded, 60 as ammo), reload 37, scatter 4.1/0.10, 36.0 blocks/tick, zoom 4.4 draw 8.6 sprint 4.0 kick 0.45 weight 0.05 slow 0.20
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:scar_l              damage 7.5 x1 pierce 0.25 head 1.8, range 30 (0.80), every 1.9 ticks, 30 bullets (31 loaded, 60 as ammo), reload 38, scatter 5.3/0.13, 29.0 blocks/tick, zoom 4.2 draw 8.6 sprint 3.2 kick 0.50 weight 0.05 slow 0.15
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:springfield1873     damage 35.0 x1 pierce 0.25 head 1.5, range 40 (0.80), every 13.3 ticks, 1 bullets (1 loaded, 60 as ammo), reload 40, scatter 3.4/0.21, 23.3 blocks/tick, zoom 4.4 draw 9.0 sprint 5.0 kick 4.00 weight 0.05 slow 0.50
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:g36k                damage 7.0 x1 pierce 0.20 head 1.5, range 45 (0.86), every 1.5 ticks, 30 bullets (31 loaded, 60 as ammo), reload 47, scatter 4.0/0.11, 31.0 blocks/tick, zoom 4.0 draw 12.0 sprint 3.0 kick 0.52 weight 0.05 slow 0.15
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:scar_h              damage 14.0 x1 pierce 0.50 head 1.5, range 35 (0.79), every 2.6 ticks, 20 bullets (21 loaded, 60 as ammo), reload 41, scatter 5.8/0.08, 33.3 blocks/tick, zoom 4.8 draw 8.6 sprint 3.8 kick 1.00 weight 0.07 slow 0.20
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:taurus500           damage 40.0 x1 pierce 0.50 head 2.0, range 40 (0.75), every 10.0 ticks, 5 bullets (5 loaded, 60 as ammo), reload 54, scatter 4.5/0.10, 25.0 blocks/tick, zoom 3.6 draw 9.4 sprint 3.0 kick 5.65 weight 0.03 slow 0.20
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:ak12                damage 7.5 x1 pierce 0.25 head 1.6, range 32 (0.87), every 1.8 ticks, 30 bullets (31 loaded, 60 as ammo), reload 46, scatter 4.6/0.10, 32.5 blocks/tick, zoom 4.0 draw 9.6 sprint 4.0 kick 0.45 weight 0.05 slow 0.15
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:tec_9               damage 6.0 x1 pierce 0.10 head 1.3, range 12 (0.83), every 1.0 ticks, 20 bullets (20 loaded, 60 as ammo), reload 41, scatter 3.8/0.22, 18.0 blocks/tick, zoom 3.2 draw 8.0 sprint 2.0 kick 0.35 weight 0.02 slow 0.10
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:mk18                damage 7.5 x1 pierce 0.25 head 1.5, range 24 (0.80), every 1.6 ticks, 30 bullets (31 loaded, 60 as ammo), reload 37, scatter 4.8/0.10, 34.0 blocks/tick, zoom 4.0 draw 6.0 sprint 3.6 kick 0.55 weight 0.05 slow 0.15
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:ak74m               damage 8.0 x1 pierce 0.20 head 1.6, range 30 (0.81), every 1.8 ticks, 30 bullets (31 loaded, 60 as ammo), reload 46, scatter 4.6/0.10, 29.5 blocks/tick, zoom 4.0 draw 10.0 sprint 4.0 kick 0.40 weight 0.05 slow 0.15
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:lonetrail           damage 24.0 x1 pierce 0.40 head 1.8, range 45 (0.88), every 13.3 ticks, 1 bullets (1 loaded, 60 as ammo), reload 40, scatter 1.9/0.11, 36.0 blocks/tick, zoom 5.0 draw 14.4 sprint 3.0 kick 2.00 weight 0.04 slow 0.50
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:scar_mk20           damage 18.0 x1 pierce 0.50 head 1.5, range 72 (0.89), every 4.4 ticks, 10 bullets (11 loaded, 60 as ammo), reload 41, scatter 5.8/0.05, 37.5 blocks/tick, zoom 4.2 draw 8.6 sprint 3.8 kick 1.00 weight 0.08 slow 0.20
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:db_short            damage 32.0 x16 pierce 0.33 head 1.3, range 5 (0.75), every 10.0 ticks, 2 bullets (2 loaded, 60 as ammo), reload 32, scatter 4.6/4.00, 13.0 blocks/tick, zoom 2.0 draw 5.4 sprint 0.5 kick 3.50 weight 0.03 slow 0.00
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:qbz_191             damage 7.5 x1 pierce 0.40 head 1.5, range 40 (0.80), every 1.6 ticks, 30 bullets (31 loaded, 60 as ammo), reload 41, scatter 4.5/0.10, 32.5 blocks/tick, zoom 4.0 draw 14.6 sprint 3.6 kick 0.40 weight 0.05 slow 0.20
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:aa12                damage 30.0 x10 pierce 0.00 head 1.3, range 15 (0.83), every 3.4 ticks, 8 bullets (8 loaded, 60 as ammo), reload 59, scatter 4.6/4.00, 13.0 blocks/tick, zoom 4.0 draw 11.0 sprint 4.2 kick 0.25 weight 0.08 slow 0.20
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:db_long             damage 36.0 x12 pierce 0.25 head 1.5, range 24 (0.83), every 6.0 ticks, 2 bullets (2 loaded, 60 as ammo), reload 32, scatter 3.3/2.00, 19.0 blocks/tick, zoom 3.6 draw 5.4 sprint 2.4 kick 3.25 weight 0.05 slow 0.00
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:hk_mp7a1            damage 6.0 x1 pierce 0.65 head 1.3, range 20 (0.83), every 1.3 ticks, 20 bullets (21 loaded, 60 as ammo), reload 37, scatter 4.0/0.15, 36.0 blocks/tick, zoom 3.6 draw 6.4 sprint 2.4 kick 0.40 weight 0.03 slow 0.10
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:m1911               damage 11.0 x1 pierce 0.20 head 1.5, range 19 (0.82), every 3.4 ticks, 7 bullets (8 loaded, 60 as ammo), reload 34, scatter 1.6/0.16, 18.0 blocks/tick, zoom 3.2 draw 9.8 sprint 1.0 kick 1.50 weight 0.02 slow 0.00
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:p90                 damage 6.0 x1 pierce 0.70 head 1.3, range 24 (0.83), every 1.4 ticks, 50 bullets (51 loaded, 60 as ammo), reload 54, scatter 3.8/0.14, 35.0 blocks/tick, zoom 3.6 draw 15.0 sprint 3.0 kick 0.65 weight 0.04 slow 0.20
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:hk_mk23             damage 12.0 x1 pierce 0.20 head 1.8, range 20 (0.92), every 24.0 ticks, 12 bullets (13 loaded, 60 as ammo), reload 40, scatter 2.8/0.05, 19.0 blocks/tick, zoom 3.2 draw 9.2 sprint 1.0 kick 1.50 weight 0.02 slow 0.10
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:qbz_95              damage 7.5 x1 pierce 0.40 head 1.5, range 30 (0.80), every 1.8 ticks, 30 bullets (31 loaded, 60 as ammo), reload 43, scatter 4.6/0.15, 34.5 blocks/tick, zoom 4.0 draw 15.4 sprint 3.6 kick 0.35 weight 0.05 slow 0.20
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:uzi                 damage 8.5 x1 pierce 0.15 head 1.3, range 24 (0.88), every 2.0 ticks, 20 bullets (20 loaded, 60 as ammo), reload 35, scatter 3.8/0.22, 18.0 blocks/tick, zoom 3.6 draw 8.4 sprint 3.0 kick 0.35 weight 0.06 slow 0.15
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:hm50b               damage 70.0 x1 pierce 0.60 head 2.0, range 75 (0.86), every 30.7 ticks, 10 bullets (11 loaded, 60 as ammo), reload 91, scatter 7.3/0.04, 40.0 blocks/tick, zoom 8.0 draw 20.6 sprint 4.0 kick 3.50 weight 0.19 slow 0.52
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:vector45            damage 8.0 x1 pierce 0.20 head 1.3, range 15 (0.75), every 1.0 ticks, 20 bullets (21 loaded, 60 as ammo), reload 44, scatter 4.0/0.17, 18.0 blocks/tick, zoom 3.6 draw 7.4 sprint 4.0 kick 0.20 weight 0.05 slow 0.10
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:deagle_golden       damage 12.0 x1 pierce 0.20 head 1.8, range 18 (0.92), every 3.4 ticks, 9 bullets (10 loaded, 60 as ammo), reload 33, scatter 3.3/0.10, 20.0 blocks/tick, zoom 4.0 draw 7.0 sprint 4.0 kick 0.75 weight 0.03 slow 0.10
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:timeless50          damage 16.0 x1 pierce 0.25 head 1.5, range 20 (0.88), every 4.0 ticks, 8 bullets (9 loaded, 60 as ammo), reload 40, scatter 3.5/0.10, 16.0 blocks/tick, zoom 3.2 draw 9.2 sprint 1.0 kick 1.50 weight 0.02 slow 0.00
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:rhino357            damage 15.0 x1 pierce 0.30 head 2.0, range 25 (0.87), every 6.0 ticks, 6 bullets (6 loaded, 60 as ammo), reload 58, scatter 4.5/0.10, 19.0 blocks/tick, zoom 3.2 draw 10.6 sprint 2.0 kick 1.70 weight 0.03 slow 0.15
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:type_81             damage 9.0 x1 pierce 0.20 head 1.5, range 25 (0.78), every 1.8 ticks, 30 bullets (31 loaded, 60 as ammo), reload 40, scatter 5.3/0.13, 32.5 blocks/tick, zoom 4.0 draw 14.2 sprint 3.6 kick 0.45 weight 0.05 slow 0.20
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:kar98               damage 26.0 x1 pierce 0.40 head 1.9, range 40 (0.85), every 21.8 ticks, 4 bullets (5 loaded, 60 as ammo), reload 90, scatter 6.3/0.10, 40.0 blocks/tick, zoom 4.0 draw 12.0 sprint 4.0 kick 3.80 weight 0.06 slow 0.40
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:aug                 damage 7.0 x1 pierce 0.25 head 1.5, range 28 (0.86), every 1.6 ticks, 30 bullets (31 loaded, 60 as ammo), reload 45, scatter 4.1/0.14, 35.0 blocks/tick, zoom 4.8 draw 8.6 sprint 4.0 kick 0.38 weight 0.05 slow 0.35
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:hk_g3               damage 12.0 x1 pierce 0.50 head 1.5, range 40 (0.83), every 3.4 ticks, 20 bullets (21 loaded, 60 as ammo), reload 41, scatter 5.3/0.10, 37.5 blocks/tick, zoom 4.8 draw 13.0 sprint 4.0 kick 1.10 weight 0.06 slow 0.20
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:cz75                damage 5.0 x1 pierce 0.20 head 1.3, range 12 (0.80), every 1.3 ticks, 16 bullets (17 loaded, 60 as ammo), reload 29, scatter 2.6/0.20, 17.0 blocks/tick, zoom 3.2 draw 6.0 sprint 1.6 kick 0.38 weight 0.02 slow 0.00
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:glock_17            damage 7.0 x1 pierce 0.00 head 1.5, range 18 (0.71), every 3.0 ticks, 17 bullets (18 loaded, 60 as ammo), reload 30, scatter 2.3/0.20, 15.0 blocks/tick, zoom 3.2 draw 6.4 sprint 1.0 kick 1.00 weight 0.01 slow 0.00
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:m870                damage 36.0 x9 pierce 0.25 head 1.3, range 18 (0.75), every 10.7 ticks, 5 bullets (6 loaded, 60 as ammo), reload 84, scatter 3.7/3.50, 15.0 blocks/tick, zoom 3.6 draw 5.0 sprint 2.6 kick 5.50 weight 0.05 slow 0.20
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:hk_mp5a5            damage 7.0 x1 pierce 0.15 head 1.3, range 18 (0.71), every 1.5 ticks, 30 bullets (31 loaded, 60 as ammo), reload 37, scatter 4.0/0.17, 18.0 blocks/tick, zoom 3.6 draw 6.4 sprint 2.4 kick 0.45 weight 0.04 slow 0.10
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:m1014               damage 40.0 x8 pierce 0.25 head 1.3, range 14 (0.80), every 6.0 ticks, 6 bullets (7 loaded, 60 as ammo), reload 96, scatter 4.1/3.90, 15.0 blocks/tick, zoom 3.6 draw 8.0 sprint 1.6 kick 3.25 weight 0.06 slow 0.20
+[19:28:05] [Server thread/INFO] [GunTest/]: [Measured] gun tacz:p320                damage 10.0 x1 pierce 0.20 head 1.8, range 20 (0.70), every 2.7 ticks, 12 bullets (13 loaded, 60 as ammo), reload 40, scatter 1.9/0.17, 17.0 blocks/tick, zoom 3.2 draw 12.6 sprint 2.0 kick 1.00 weight 0.02 slow 0.00
+[19:28:05] [Server thread/INFO] [GunTest/]: OK      He understands 67 of 67 guns
+[19:28:05] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis left the game
+[19:28:05] [Server thread/INFO] [GunTest/]: Scene target practice with gun tacz:m1897
+[19:28:06] [Server thread/INFO] [minecraft/PlayerList]: Nemesis[embedded] logged in with entity id 2 at (0.0, -60.0, 0.0)
+[19:28:06] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis joined the game
+[19:28:15] [Server thread/INFO] [minecraft/MinecraftServer]: Iron Golem is defeated.
+[19:28:15] [Server thread/INFO] [GunTest/]: [Measured] target practice with gun tacz:m1897: golem dead after 9.2 s, 10 shots, 50 hits, 0 reloads, health left 20, causes {tacz.bullet=50}
+[19:28:16] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis left the game
+[19:28:16] [Server thread/INFO] [GunTest/]: Scene target practice with gun tacz:sks_tactical
+[19:28:16] [Server thread/INFO] [minecraft/PlayerList]: Nemesis[embedded] logged in with entity id 86 at (0.0, -60.0, 0.0)
+[19:28:16] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis joined the game
+[19:28:22] [Server thread/INFO] [minecraft/MinecraftServer]: Iron Golem is defeated.
+[19:28:22] [Server thread/INFO] [GunTest/]: [Measured] target practice with gun tacz:sks_tactical: golem dead after 6.2 s, 17 shots, 17 hits, 1 reloads, health left 20, causes {tacz.bullet=17}
+[19:28:23] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis left the game
+[19:28:23] [Server thread/INFO] [GunTest/]: Scene target practice with gun tacz:m107
+[19:28:23] [Server thread/INFO] [minecraft/PlayerList]: Nemesis[embedded] logged in with entity id 106 at (0.0, -60.0, 0.0)
+[19:28:23] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis joined the game
+[19:28:25] [Server thread/INFO] [minecraft/MinecraftServer]: Iron Golem is defeated.
+[19:28:25] [Server thread/INFO] [GunTest/]: [Measured] target practice with gun tacz:m107: golem dead after 2.1 s, 4 shots, 4 hits, 0 reloads, health left 20, causes {tacz.bullet=4}
+[19:28:26] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis left the game
+[19:28:26] [Server thread/INFO] [GunTest/]: Scene target practice with gun tacz:spr15hb
+[19:28:26] [Server thread/INFO] [minecraft/PlayerList]: Nemesis[embedded] logged in with entity id 114 at (0.0, -60.0, 0.0)
+[19:28:26] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis joined the game
+[19:28:30] [Server thread/INFO] [minecraft/MinecraftServer]: Iron Golem is defeated.
+[19:28:30] [Server thread/INFO] [GunTest/]: [Measured] target practice with gun tacz:spr15hb: golem dead after 3.6 s, 10 shots, 19 hits, 0 reloads, health left 20, causes {tacz.bullet=19}
+[19:28:31] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis left the game
+[19:28:31] [Server thread/INFO] [GunTest/]: Scene target practice with gun tacz:m16a4
+[19:28:31] [Server thread/INFO] [minecraft/PlayerList]: Nemesis[embedded] logged in with entity id 127 at (0.0, -60.0, 0.0)
+[19:28:31] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis joined the game
+[19:28:34] [Server thread/INFO] [minecraft/MinecraftServer]: Iron Golem is defeated.
+[19:28:34] [Server thread/INFO] [GunTest/]: [Measured] target practice with gun tacz:m16a4: golem dead after 3.0 s, 7 shots, 24 hits, 0 reloads, health left 20, causes {tacz.bullet=24}
+[19:28:35] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis left the game
+[19:28:35] [Server thread/INFO] [GunTest/]: Scene target practice with gun tacz:g36k
+[19:28:35] [Server thread/INFO] [minecraft/PlayerList]: Nemesis[embedded] logged in with entity id 152 at (0.0, -60.0, 0.0)
+[19:28:35] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis joined the game
+[19:28:37] [Server thread/INFO] [minecraft/MinecraftServer]: Iron Golem is defeated.
+[19:28:37] [Server thread/INFO] [GunTest/]: [Measured] target practice with gun tacz:g36k: golem dead after 2.0 s, 15 shots, 23 hits, 0 reloads, health left 20, causes {tacz.bullet=23}
+[19:28:38] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis left the game
+[19:28:38] [Server thread/INFO] [GunTest/]: Scene target practice with gun tacz:lonetrail
+[19:28:38] [Server thread/INFO] [minecraft/PlayerList]: Nemesis[embedded] logged in with entity id 170 at (0.0, -60.0, 0.0)
+[19:28:38] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis joined the game
+[19:28:53] [Server thread/INFO] [minecraft/MinecraftServer]: Iron Golem is defeated.
+[19:28:53] [Server thread/INFO] [GunTest/]: [Measured] target practice with gun tacz:lonetrail: golem dead after 15.0 s, 4 shots, 13 hits, 0 reloads, health left 20, causes {player=5, tacz.bullet=8}
+[19:28:54] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis left the game
+[19:28:54] [Server thread/INFO] [GunTest/]: Scene target practice with gun tacz:hk_mp7a1
+[19:28:54] [Server thread/INFO] [minecraft/PlayerList]: Nemesis[embedded] logged in with entity id 178 at (0.0, -60.0, 0.0)
+[19:28:54] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis joined the game
+[19:28:59] [Server thread/INFO] [minecraft/MinecraftServer]: Iron Golem is defeated.
+[19:28:59] [Server thread/INFO] [GunTest/]: [Measured] target practice with gun tacz:hk_mp7a1: golem dead after 5.0 s, 25 shots, 36 hits, 1 reloads, health left 20, causes {tacz.bullet=36}
+[19:29:00] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis left the game
+[19:29:00] [Server thread/INFO] [GunTest/]: Scene target practice with gun tacz:vector45
+[19:29:00] [Server thread/INFO] [minecraft/PlayerList]: Nemesis[embedded] logged in with entity id 207 at (0.0, -60.0, 0.0)
+[19:29:00] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis joined the game
+[19:29:08] [Server thread/INFO] [minecraft/MinecraftServer]: Iron Golem is defeated.
+[19:29:08] [Server thread/INFO] [GunTest/]: [Measured] target practice with gun tacz:vector45: golem dead after 7.5 s, 27 shots, 29 hits, 1 reloads, health left 20, causes {tacz.bullet=29}
+[19:29:09] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis left the game
+[19:29:09] [Server thread/INFO] [GunTest/]: Scene target practice with gun tacz:hk_g3
+[19:29:09] [Server thread/INFO] [minecraft/PlayerList]: Nemesis[embedded] logged in with entity id 238 at (0.0, -60.0, 0.0)
+[19:29:09] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis joined the game
+[19:29:12] [Server thread/INFO] [minecraft/MinecraftServer]: Iron Golem is defeated.
+[19:29:12] [Server thread/INFO] [GunTest/]: [Measured] target practice with gun tacz:hk_g3: golem dead after 2.8 s, 18 shots, 18 hits, 0 reloads, health left 20, causes {tacz.bullet=18}
+[19:29:13] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis left the game
+[19:29:13] [Server thread/INFO] [GunTest/]: Scene switched off with a gun
+[19:29:13] [Server thread/INFO] [minecraft/PlayerList]: Nemesis[embedded] logged in with entity id 260 at (0.0, -60.0, 0.0)
+[19:29:13] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis joined the game
+[19:29:18] [Server thread/INFO] [GunTest/]: OK      Switched off he has a gun but does not shoot
+[19:29:19] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis (off) left the game
+[19:29:19] [Server thread/INFO] [GunTest/]: Scene three against three with guns
+[19:29:19] [Server thread/INFO] [minecraft/PlayerList]: Nemesis[embedded] logged in with entity id 262 at (-18.0, -60.0, -5.0)
+[19:29:19] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis joined the game
+[19:29:19] [Server thread/INFO] [minecraft/PlayerList]: Nemesis_2[embedded] logged in with entity id 263 at (18.0, -60.0, -3.0)
+[19:29:19] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis 2 joined the game
+[19:29:19] [Server thread/INFO] [minecraft/PlayerList]: Nemesis_3[embedded] logged in with entity id 264 at (-18.0, -60.0, -1.0)
+[19:29:19] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis 3 joined the game
+[19:29:19] [Server thread/INFO] [minecraft/PlayerList]: Nemesis_4[embedded] logged in with entity id 265 at (18.0, -60.0, 1.0)
+[19:29:19] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis 4 joined the game
+[19:29:19] [Server thread/INFO] [minecraft/PlayerList]: Nemesis_5[embedded] logged in with entity id 266 at (-18.0, -60.0, 3.0)
+[19:29:19] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis 5 joined the game
+[19:29:19] [Server thread/INFO] [minecraft/PlayerList]: Nemesis_6[embedded] logged in with entity id 267 at (18.0, -60.0, 5.0)
+[19:29:19] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis 6 joined the game
+[19:29:22] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 4 was shot by ● Nemesis
+[19:29:23] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 4 left the game
+[19:29:26] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 6 was shot by ● Nemesis 3
+[19:29:27] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 6 left the game
+[19:29:28] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 2 was shot by ● Nemesis
+[19:29:28] [Server thread/INFO] [GunTest/]: [Measured] three against three with guns: 3 to 0 after 8.9 s, 49 shots, 22 hits, 2 reloads, causes {tacz.bullet=22}
+[19:29:29] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 2 left the game
+[19:29:29] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis left the game
+[19:29:29] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 3 left the game
+[19:29:29] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 5 left the game
+[19:29:29] [Server thread/INFO] [GunTest/]: Scene three against three with guns
+[19:29:29] [Server thread/INFO] [minecraft/PlayerList]: Nemesis[embedded] logged in with entity id 395 at (-18.0, -60.0, -5.0)
+[19:29:29] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis joined the game
+[19:29:29] [Server thread/INFO] [minecraft/PlayerList]: Nemesis_2[embedded] logged in with entity id 396 at (18.0, -60.0, -3.0)
+[19:29:29] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 2 joined the game
+[19:29:29] [Server thread/INFO] [minecraft/PlayerList]: Nemesis_3[embedded] logged in with entity id 397 at (-18.0, -60.0, -1.0)
+[19:29:29] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 3 joined the game
+[19:29:29] [Server thread/INFO] [minecraft/PlayerList]: Nemesis_4[embedded] logged in with entity id 398 at (18.0, -60.0, 1.0)
+[19:29:29] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis 4 joined the game
+[19:29:29] [Server thread/INFO] [minecraft/PlayerList]: Nemesis_5[embedded] logged in with entity id 399 at (-18.0, -60.0, 3.0)
+[19:29:29] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 5 joined the game
+[19:29:29] [Server thread/INFO] [minecraft/PlayerList]: Nemesis_6[embedded] logged in with entity id 400 at (18.0, -60.0, 5.0)
+[19:29:29] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 6 joined the game
+[19:29:38] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 6 was shot by ● Nemesis 3
+[19:29:39] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 6 left the game
+[19:29:41] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 2 was shot by ● Nemesis
+[19:29:42] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 2 left the game
+[19:29:50] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 4 was shot by ● Nemesis 5
+[19:29:50] [Server thread/INFO] [GunTest/]: [Measured] three against three with guns: 3 to 0 after 21.6 s, 92 shots, 60 hits, 12 reloads, causes {tacz.bullet=60}
+[19:29:51] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 4 left the game
+[19:29:51] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis left the game
+[19:29:51] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 3 left the game
+[19:29:51] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 5 left the game
+[19:29:51] [Server thread/INFO] [GunTest/]: Scene three against three with guns
+[19:29:51] [Server thread/INFO] [minecraft/PlayerList]: Nemesis[embedded] logged in with entity id 639 at (-18.0, -60.0, -5.0)
+[19:29:51] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis joined the game
+[19:29:51] [Server thread/INFO] [minecraft/PlayerList]: Nemesis_2[embedded] logged in with entity id 640 at (18.0, -60.0, -3.0)
+[19:29:51] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis 2 joined the game
+[19:29:51] [Server thread/INFO] [minecraft/PlayerList]: Nemesis_3[embedded] logged in with entity id 641 at (-18.0, -60.0, -1.0)
+[19:29:51] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 3 joined the game
+[19:29:51] [Server thread/INFO] [minecraft/PlayerList]: Nemesis_4[embedded] logged in with entity id 642 at (18.0, -60.0, 1.0)
+[19:29:51] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis 4 joined the game
+[19:29:51] [Server thread/INFO] [minecraft/PlayerList]: Nemesis_5[embedded] logged in with entity id 643 at (-18.0, -60.0, 3.0)
+[19:29:51] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 5 joined the game
+[19:29:51] [Server thread/INFO] [minecraft/PlayerList]: Nemesis_6[embedded] logged in with entity id 644 at (18.0, -60.0, 5.0)
+[19:29:51] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis 6 joined the game
+[19:29:55] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 5 was shot by ● Nemesis 6
+[19:29:56] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 5 left the game
+[19:29:59] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis was shot by ● Nemesis 4
+[19:30:00] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis left the game
+[19:30:03] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 3 was shot by ● Nemesis 4
+[19:30:03] [Server thread/INFO] [GunTest/]: [Measured] three against three with guns: 0 to 3 after 11.3 s, 79 shots, 34 hits, 1 reloads, causes {tacz.bullet=34}
+[19:30:04] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 3 left the game
+[19:30:04] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 2 left the game
+[19:30:04] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 4 left the game
+[19:30:04] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 6 left the game
+[19:30:04] [Server thread/INFO] [GunTest/]: Scene three against three with guns
+[19:30:04] [Server thread/INFO] [minecraft/PlayerList]: Nemesis[embedded] logged in with entity id 758 at (-18.0, -60.0, -5.0)
+[19:30:04] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis joined the game
+[19:30:04] [Server thread/INFO] [minecraft/PlayerList]: Nemesis_2[embedded] logged in with entity id 759 at (18.0, -60.0, -3.0)
+[19:30:04] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 2 joined the game
+[19:30:04] [Server thread/INFO] [minecraft/PlayerList]: Nemesis_3[embedded] logged in with entity id 760 at (-18.0, -60.0, -1.0)
+[19:30:04] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 3 joined the game
+[19:30:04] [Server thread/INFO] [minecraft/PlayerList]: Nemesis_4[embedded] logged in with entity id 761 at (18.0, -60.0, 1.0)
+[19:30:04] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 4 joined the game
+[19:30:04] [Server thread/INFO] [minecraft/PlayerList]: Nemesis_5[embedded] logged in with entity id 762 at (-18.0, -60.0, 3.0)
+[19:30:04] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis 5 joined the game
+[19:30:04] [Server thread/INFO] [minecraft/PlayerList]: Nemesis_6[embedded] logged in with entity id 763 at (18.0, -60.0, 5.0)
+[19:30:04] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 6 joined the game
+[19:30:07] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 6 was shot by ● Nemesis 5
+[19:30:07] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 2 was shot by ● Nemesis
+[19:30:08] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 6 left the game
+[19:30:08] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 2 left the game
+[19:30:10] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 3 was shot by ● Nemesis 4
+[19:30:11] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 3 left the game
+[19:30:12] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 4 was shot by ● Nemesis 5
+[19:30:12] [Server thread/INFO] [GunTest/]: [Measured] three against three with guns: 2 to 0 after 8.0 s, 25 shots, 4 hits, 2 reloads, causes {tacz.bullet=4}
+[19:30:13] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 4 left the game
+[19:30:13] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis left the game
+[19:30:13] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 5 left the game
+[19:30:13] [Server thread/INFO] [GunTest/]: Scene three against three with guns, pvp=false
+[19:30:13] [Server thread/INFO] [minecraft/PlayerList]: Nemesis[embedded] logged in with entity id 909 at (-18.0, -60.0, -5.0)
+[19:30:13] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis joined the game
+[19:30:13] [Server thread/INFO] [minecraft/PlayerList]: Nemesis_2[embedded] logged in with entity id 910 at (18.0, -60.0, -3.0)
+[19:30:13] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis 2 joined the game
+[19:30:13] [Server thread/INFO] [minecraft/PlayerList]: Nemesis_3[embedded] logged in with entity id 911 at (-18.0, -60.0, -1.0)
+[19:30:13] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 3 joined the game
+[19:30:13] [Server thread/INFO] [minecraft/PlayerList]: Nemesis_4[embedded] logged in with entity id 912 at (18.0, -60.0, 1.0)
+[19:30:13] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 4 joined the game
+[19:30:13] [Server thread/INFO] [minecraft/PlayerList]: Nemesis_5[embedded] logged in with entity id 913 at (-18.0, -60.0, 3.0)
+[19:30:13] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 5 joined the game
+[19:30:13] [Server thread/INFO] [minecraft/PlayerList]: Nemesis_6[embedded] logged in with entity id 914 at (18.0, -60.0, 5.0)
+[19:30:13] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis 6 joined the game
+[19:30:17] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis was shot by ● Nemesis 2
+[19:30:17] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis left the game
+[19:30:21] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 5 was shot by ● Nemesis 2
+[19:30:22] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 5 left the game
+[19:30:26] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 4 was shot by ● Nemesis 3
+[19:30:27] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 4 left the game
+[19:30:31] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 3 was shot by ● Nemesis 6
+[19:30:31] [Server thread/INFO] [GunTest/]: [Measured] three against three with guns, pvp=false: 0 to 2 after 18.1 s, 55 shots, 53 hits, 5 reloads, causes {tacz.bullet=53}
+[19:30:31] [Server thread/INFO] [GunTest/]: OK      With pvp=false they can fight as well, and the setting stays as it is
+[19:30:32] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 3 left the game
+[19:30:32] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 2 left the game
+[19:30:32] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 6 left the game
+[19:30:32] [Server thread/INFO] [GunTest/]: Scene three with guns against twelve zombies
+[19:30:32] [Server thread/INFO] [minecraft/PlayerList]: Nemesis[embedded] logged in with entity id 1087 at (0.0, -60.0, -3.0)
+[19:30:32] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis joined the game
+[19:30:32] [Server thread/INFO] [minecraft/PlayerList]: Nemesis_2[embedded] logged in with entity id 1088 at (0.0, -60.0, 0.0)
+[19:30:32] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 2 joined the game
+[19:30:32] [Server thread/INFO] [minecraft/PlayerList]: Nemesis_3[embedded] logged in with entity id 1089 at (0.0, -60.0, 3.0)
+[19:30:32] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 3 joined the game
+[19:30:39] [Server thread/INFO] [GunTest/]: [Measured] three with guns against twelve zombies: 3 of 3 alive, 0 husks left after 7.2 s, 38 shots, causes {tacz.bullet=58}
+[19:30:39] [Server thread/INFO] [GunTest/]: OK      Three with guns beat a horde together, 3 of them survived
+[19:30:40] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis left the game
+[19:30:40] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis 2 left the game
+[19:30:40] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis 3 left the game
+[19:30:40] [Server thread/INFO] [GunTest/]: Scene three with guns against twelve zombies
+[19:30:40] [Server thread/INFO] [minecraft/PlayerList]: Nemesis[embedded] logged in with entity id 1183 at (0.0, -60.0, -3.0)
+[19:30:40] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis joined the game
+[19:30:40] [Server thread/INFO] [minecraft/PlayerList]: Nemesis_2[embedded] logged in with entity id 1184 at (0.0, -60.0, 0.0)
+[19:30:40] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis 2 joined the game
+[19:30:40] [Server thread/INFO] [minecraft/PlayerList]: Nemesis_3[embedded] logged in with entity id 1185 at (0.0, -60.0, 3.0)
+[19:30:40] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis 3 joined the game
+[19:30:48] [Server thread/INFO] [GunTest/]: [Measured] three with guns against twelve zombies: 3 of 3 alive, 0 husks left after 7.8 s, 33 shots, causes {tacz.bullet=61}
+[19:30:48] [Server thread/INFO] [GunTest/]: OK      Three with guns beat a horde together, 3 of them survived
+[19:30:49] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis left the game
+[19:30:49] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis 2 left the game
+[19:30:49] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis 3 left the game
+[19:30:49] [Server thread/INFO] [GunTest/]: Scene sword, shield and bow against a gun
+[19:30:49] [Server thread/INFO] [minecraft/PlayerList]: Nemesis[embedded] logged in with entity id 1287 at (-14.0, -60.0, 0.0)
+[19:30:49] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis joined the game
+[19:30:49] [Server thread/INFO] [minecraft/PlayerList]: Nemesis_2[embedded] logged in with entity id 1288 at (14.0, -60.0, 0.0)
+[19:30:49] [Server thread/INFO] [minecraft/MinecraftServer]: Nemesis 2 joined the game
+[19:31:00] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 2 was slain by ● Nemesis
+[19:31:00] [Server thread/INFO] [GunTest/]: [Measured] sword, shield and bow against a gun (): sword wins after 11.4 s, health 7, 10 shots
+[19:31:01] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 2 left the game
+[19:31:02] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis left the game
+[19:31:02] [Server thread/INFO] [GunTest/]: Scene sword, shield and bow against a gun
+[19:31:02] [Server thread/INFO] [minecraft/PlayerList]: Nemesis[embedded] logged in with entity id 1310 at (-14.0, -60.0, 0.0)
+[19:31:02] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis joined the game
+[19:31:02] [Server thread/INFO] [minecraft/PlayerList]: Nemesis_2[embedded] logged in with entity id 1311 at (14.0, -60.0, 0.0)
+[19:31:02] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 2 joined the game
+[19:31:06] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis was shot by ● Nemesis 2
+[19:31:06] [Server thread/INFO] [GunTest/]: [Measured] sword, shield and bow against a gun (gun tacz:m870): gun wins after 4.7 s, health 12, 5 shots
+[19:31:07] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis left the game
+[19:31:07] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 2 left the game
+[19:31:07] [Server thread/INFO] [GunTest/]: Scene sword, shield and bow against a gun
+[19:31:07] [Server thread/INFO] [minecraft/PlayerList]: Nemesis[embedded] logged in with entity id 1373 at (-14.0, -60.0, 0.0)
+[19:31:07] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis joined the game
+[19:31:07] [Server thread/INFO] [minecraft/PlayerList]: Nemesis_2[embedded] logged in with entity id 1374 at (14.0, -60.0, 0.0)
+[19:31:07] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 2 joined the game
+[19:31:15] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis was shot by ● Nemesis 2
+[19:31:15] [Server thread/INFO] [GunTest/]: [Measured] sword, shield and bow against a gun (gun tacz:db_long): gun wins after 7.7 s, health 16, 6 shots
+[19:31:16] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis left the game
+[19:31:16] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 2 left the game
+[19:31:16] [Server thread/INFO] [GunTest/]: Scene sword, shield and bow against a gun
+[19:31:16] [Server thread/INFO] [minecraft/PlayerList]: Nemesis[embedded] logged in with entity id 1463 at (-14.0, -60.0, 0.0)
+[19:31:16] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis joined the game
+[19:31:16] [Server thread/INFO] [minecraft/PlayerList]: Nemesis_2[embedded] logged in with entity id 1464 at (14.0, -60.0, 0.0)
+[19:31:16] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 2 joined the game
+[19:31:32] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis was shot by ● Nemesis 2
+[19:31:32] [Server thread/INFO] [GunTest/]: [Measured] sword, shield and bow against a gun (gun tacz:cz75): gun wins after 16.0 s, health 18, 65 shots
+[19:31:33] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis left the game
+[19:31:33] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 2 left the game
+[19:31:33] [Server thread/INFO] [GunTest/]: Scene sword, shield and bow against a gun
+[19:31:33] [Server thread/INFO] [minecraft/PlayerList]: Nemesis[embedded] logged in with entity id 1545 at (-14.0, -60.0, 0.0)
+[19:31:33] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis joined the game
+[19:31:33] [Server thread/INFO] [minecraft/PlayerList]: Nemesis_2[embedded] logged in with entity id 1546 at (14.0, -60.0, 0.0)
+[19:31:33] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 2 joined the game
+[19:31:37] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis was shot by ● Nemesis 2
+[19:31:37] [Server thread/INFO] [GunTest/]: [Measured] sword, shield and bow against a gun (gun tacz:spas_12): gun wins after 3.6 s, health 20, 4 shots
+[19:31:38] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis left the game
+[19:31:38] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 2 left the game
+[19:31:38] [Server thread/INFO] [GunTest/]: Scene sword, shield and bow against a gun
+[19:31:38] [Server thread/INFO] [minecraft/PlayerList]: Nemesis[embedded] logged in with entity id 1594 at (-14.0, -60.0, 0.0)
+[19:31:38] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis joined the game
+[19:31:38] [Server thread/INFO] [minecraft/PlayerList]: Nemesis_2[embedded] logged in with entity id 1595 at (14.0, -60.0, 0.0)
+[19:31:38] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 2 joined the game
+[19:31:43] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis was shot by ● Nemesis 2
+[19:31:43] [Server thread/INFO] [GunTest/]: [Measured] sword, shield and bow against a gun (gun tacz:m95): gun wins after 5.0 s, health 20, 3 shots
+[19:31:44] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis left the game
+[19:31:44] [Server thread/INFO] [minecraft/MinecraftServer]: ● Nemesis 2 left the game
+[19:31:44] [Server thread/INFO] [GunTest/]: Scene summary
+[19:31:44] [Server thread/INFO] [GunTest/]: OK      He can use 10 of 10 different guns
+[19:31:44] [Server thread/INFO] [GunTest/]: OK      5 of 5 gun battles were decided, 300 shots, 173 hits
+[19:31:44] [Server thread/INFO] [GunTest/]: OK      They hit something
+[19:31:44] [Server thread/INFO] [GunTest/]: OK      They reload, 38 times in all scenes
+[19:31:44] [Server thread/INFO] [GunTest/]: [Measured] Sword against gun: 1 to 5
+[19:31:45] [Server thread/INFO] [minecraft/MinecraftServer]: Stopping server
+[19:31:45] [Server thread/INFO] [minecraft/MinecraftServer]: Saving players
+[19:31:45] [Server thread/INFO] [minecraft/MinecraftServer]: Saving worlds
+[19:31:45] [Server thread/INFO] [minecraft/MinecraftServer]: Saving chunks for level 'ServerLevel[world]'/minecraft:overworld
+[19:31:46] [Server thread/INFO] [minecraft/MinecraftServer]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_end
+[19:31:46] [Server thread/INFO] [minecraft/MinecraftServer]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_nether
+[19:31:46] [Server thread/INFO] [minecraft/MinecraftServer]: ThreadedAnvilChunkStorage (world): All chunks are saved
+[19:31:46] [Server thread/INFO] [minecraft/MinecraftServer]: ThreadedAnvilChunkStorage (DIM1): All chunks are saved
+[19:31:46] [Server thread/INFO] [minecraft/MinecraftServer]: ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
+[19:31:46] [Server thread/INFO] [minecraft/MinecraftServer]: ThreadedAnvilChunkStorage: All dimensions are saved

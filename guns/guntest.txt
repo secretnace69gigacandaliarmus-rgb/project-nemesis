@@ -1,0 +1,10 @@
+OK      The gun mod was found
+OK      He understands 67 of 67 guns
+OK      Switched off he has a gun but does not shoot
+OK      With pvp=false they can fight as well, and the setting stays as it is
+OK      Three with guns beat a horde together, 3 of them survived
+OK      Three with guns beat a horde together, 3 of them survived
+OK      He can use 10 of 10 different guns
+OK      5 of 5 gun battles were decided, 300 shots, 173 hits
+OK      They hit something
+OK      They reload, 38 times in all scenes

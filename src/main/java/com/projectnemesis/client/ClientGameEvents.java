@@ -59,6 +59,7 @@ public final class ClientGameEvents {
     }
 
     /** How large he is on this client. Everything that depends on it, like whether a hit counts, asks the server anyway. */
+    @SuppressWarnings("removal")
     @SubscribeEvent
     public static void onSize(EntityEvent.Size event) {
         if (event.getEntity() instanceof AbstractClientPlayer player && !(player instanceof PreviewPlayer)) {

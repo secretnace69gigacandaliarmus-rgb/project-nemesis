@@ -181,7 +181,7 @@ public final class NemesisBrain {
         boolean fights = this.fighting && this.target != null;
         LivingEntity enemy = fights ? this.target.entity : this.detour != null ? this.detour : this.mission.runs() ? null : this.prey;
         boolean gun = fights && this.me.held == FighterState.GUN;
-        return this.tricks.tick(enemy, fights, !gun && !this.hunter.navigator().isWorking() && this.me.using != FighterState.EATING);
+        return this.tricks.tick(enemy, fights, !gun && !this.hunter.navigator().isWorking());
     }
 
     private void lookAtMyself() {

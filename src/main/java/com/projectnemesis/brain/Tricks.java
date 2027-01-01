@@ -6,6 +6,7 @@ import com.projectnemesis.hunt.Hunter;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -107,7 +108,9 @@ final class Tricks {
             this.stop(20);
             return false;
         }
-        if (!free || enemy == null || now < this.pauseUntil || now % 3 != 0 || !enemy.isAlive() || enemy.level() != this.body.level() || !this.hasSomething()) {
+        // He may be eating or drawing his bow
+        boolean busy = !free || this.body.isUsingItem() && this.body.getUsedItemHand() == InteractionHand.MAIN_HAND;
+        if (busy || enemy == null || now < this.pauseUntil || now % 3 != 0 || !enemy.isAlive() || enemy.level() != this.body.level() || !this.hasSomething()) {
             return false;
         }
         return this.begin(enemy, close) && this.carryOn(enemy);

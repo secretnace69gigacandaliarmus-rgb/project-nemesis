@@ -6,6 +6,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -16,6 +17,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ProjectileWeaponItem;
 import net.minecraft.world.item.TooltipFlag;
+import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -26,7 +28,7 @@ import java.util.Map;
 
 /** Every item of the game and of all mods, the same as in the search of the creative inventory. */
 final class ItemCatalog {
-    private record Entry(ItemStack stack, String words) {
+    private record Entry(ItemStack stack, String mod, String words) {
     }
 
     private static ItemCatalog last;
@@ -59,13 +61,14 @@ final class ItemCatalog {
             ProjectNemesis.LOGGER.error("The creative inventory could not be read, so the list only has one of each item", e);
         }
         if (stacks.isEmpty()) {
-            BuiltInRegistries.ITEM.forEach(item -> stacks.add(new ItemStack(item)));
+            ForgeRegistries.ITEMS.forEach(item -> stacks.add(new ItemStack(item)));
         }
         sort(stacks);
         List<Entry> entries = new ArrayList<>(stacks.size());
         for (ItemStack stack : stacks) {
             if (!stack.isEmpty()) {
-                entries.add(new Entry(stack, words(minecraft, stack)));
+                ResourceLocation id = ForgeRegistries.ITEMS.getKey(stack.getItem());
+                entries.add(new Entry(stack, id == null ? "" : id.getNamespace(), words(minecraft, stack)));
             }
         }
         return entries;
@@ -113,7 +116,7 @@ final class ItemCatalog {
             // A broken item of another mod must not take the whole list away
             words.append(stack.getDescriptionId()).append('\n');
         }
-        words.append(BuiltInRegistries.ITEM.getKey(stack.getItem()));
+        words.append(ForgeRegistries.ITEMS.getKey(stack.getItem()));
         return words.toString().toLowerCase(Locale.ROOT);
     }
 
@@ -124,7 +127,7 @@ final class ItemCatalog {
         for (Entry entry : this.entries) {
             boolean fits = true;
             for (String word : wanted) {
-                fits &= word.startsWith("@") ? BuiltInRegistries.ITEM.getKey(entry.stack.getItem()).getNamespace().contains(word.substring(1)) : entry.words.contains(word);
+                fits &= word.startsWith("@") ? entry.mod.contains(word.substring(1)) : entry.words.contains(word);
             }
             if (fits) {
                 found.add(entry.stack);

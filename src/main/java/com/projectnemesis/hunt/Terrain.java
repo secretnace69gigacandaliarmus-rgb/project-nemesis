@@ -10,6 +10,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
@@ -20,6 +21,7 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
+import javax.annotation.Nullable;
 import java.util.Set;
 
 /**
@@ -45,6 +47,17 @@ final class Terrain {
     static final int LOOSE = 1 << 9;
     /** So much higher than the ground that he needs more room above his head there. */
     static final int RAISED = 1 << 10;
+    /** Nobody can jump from it. */
+    static final int STICKY = 1 << 11;
+    /** Something small that takes the place of a whole block: a slab, a carpet, a flower, a torch. Nobody can build there before it is gone. */
+    static final int CLUTTER = 1 << 12;
+    /** From here on the height of its upper side is kept, in sixteenths of a block. */
+    private static final int TOP_SHIFT = 16;
+
+    /** As high as a player can jump, with a little reserve. */
+    static final double JUMP = 1.22;
+    /** As high as he walks up without jumping. */
+    static final double STEP = 0.6;
 
     static final double IMPOSSIBLE = 1.0E6;
     /** Water that is not deeper than this carries nobody. */
@@ -53,6 +66,7 @@ final class Terrain {
     private static final double WET_DIGGING = 5.0;
 
     private final Level level;
+    @Nullable
     private final NemesisPlayer player;
     /** Whether he may break something. */
     private final boolean digs;
@@ -67,10 +81,19 @@ final class Terrain {
 
     /** @param careful break nothing on the way */
     Terrain(NemesisPlayer player, boolean careful) {
+        this(player.serverLevel(), player, careful);
+    }
+
+    /** For somebody who only walks, no matter who it is. */
+    Terrain(ServerLevel level) {
+        this(level, null, true);
+    }
+
+    private Terrain(ServerLevel level, @Nullable NemesisPlayer player, boolean careful) {
         this.player = player;
         this.digs = !careful && NemesisConfig.DIGGING.get();
-        this.level = player.level();
-        this.treasures = Squads.get(player.server).treasures().places(player.serverLevel());
+        this.level = level;
+        this.treasures = Squads.get(level.getServer()).treasures().places(level);
         this.known.defaultReturnValue(-1);
         this.digging.defaultReturnValue(-2.0);
     }
@@ -109,8 +132,8 @@ final class Terrain {
         if (state.isAir()) {
             return 0;
         }
-        if (state.is(Blocks.POWDER_SNOW)) {
-            // Nobody can stand on it or climb out of it, so he shovels it away
+        if (state.is(Blocks.POWDER_SNOW) || state.is(Blocks.COBWEB)) {
+            // Nobody gets out of it again, so he clears it away or goes around it
             return this.digs ? SOLID : SOLID | FIXED;
         }
         int flags = 0;
@@ -128,6 +151,10 @@ final class Terrain {
         VoxelShape shape = state.getCollisionShape(this.level, this.cursor);
         if (!shape.isEmpty() && (flags & CLIMB) == 0) {
             double top = shape.max(Direction.Axis.Y);
+            flags |= (int) Math.round(Math.min(1.5, top) * 16.0) << TOP_SHIFT;
+            if (state.getBlock().getJumpFactor() < 1.0F) {
+                flags |= STICKY;
+            }
             if (state.is(BlockTags.WOODEN_DOORS) || state.getBlock() instanceof FenceGateBlock) {
                 flags |= DOOR;
             } else if (top <= 0.6) {
@@ -138,6 +165,9 @@ final class Terrain {
                     flags |= FLOOR;
                 }
             }
+        }
+        if ((flags & (SOLID | DOOR)) == 0 && !state.canBeReplaced()) {
+            flags |= CLUTTER;
         }
         float hardness = state.getDestroySpeed(this.level, this.cursor);
         if (hardness < 0.0F || state.hasBlockEntity() || !this.digs
@@ -152,6 +182,30 @@ final class Terrain {
 
     boolean free(int x, int y, int z) {
         return (this.at(x, y, z) & (SOLID | HARMFUL | UNLOADED)) == 0;
+    }
+
+    /** How high the upper side of this block is, 0 if there is nothing in it. */
+    double top(int x, int y, int z) {
+        return (this.at(x, y, z) >> TOP_SHIFT) / 16.0;
+    }
+
+    /**
+     * Where the feet of somebody are who stands in this block, seen from its lower side: half a block higher on a slab, a
+     * little lower on soul sand or a path.
+     */
+    double feet(int x, int y, int z) {
+        int here = this.at(x, y, z);
+        if ((here & LOW) != 0) {
+            return this.top(x, y, z);
+        }
+        return (here & (WATER | CLIMB)) == 0 && (this.at(x, y - 1, z) & FLOOR) != 0 ? this.top(x, y - 1, z) - 1.0 : 0.0;
+    }
+
+    /** Whether somebody who stands at the first place can get up to the second one with a jump. A block with a slab on it is too high, except from another slab. */
+    boolean jumpsTo(int x, int y, int z, int tx, int ty, int tz) {
+        int under = this.at(x, y, z) & LOW;
+        boolean stuck = ((under != 0 ? this.at(x, y, z) : this.at(x, y - 1, z)) & STICKY) != 0;
+        return ty + this.feet(tx, ty, tz) - y - this.feet(x, y, z) <= (stuck ? STEP : JUMP);
     }
 
     /** How many blocks he needs to have a floor here: one if there is something solid next to it, two around a corner, 0 if nothing is near. */
@@ -219,6 +273,23 @@ final class Terrain {
         return this.digTicks(x, y, z) + 3.0 + wet;
     }
 
+    /**
+     * Ticks to take away the slab, the carpet or the flower in this block, so that there is room for a whole block or a way
+     * down. 0 if there is nothing of this kind, {@link #IMPOSSIBLE} if it has to stay.
+     */
+    double sweep(int x, int y, int z) {
+        int flags = this.at(x, y, z);
+        if ((flags & CLUTTER) == 0) {
+            return 0.0;
+        }
+        return (flags & (FIXED | HARMFUL | UNLOADED)) != 0 ? IMPOSSIBLE : this.digTicks(x, y, z) + 3.0;
+    }
+
+    /** The same, but only if it is something he stands on. */
+    double lift(int x, int y, int z) {
+        return (this.at(x, y, z) & LOW) == 0 ? 0.0 : this.sweep(x, y, z);
+    }
+
     /** The same for somebody who stands under water. For him it does not matter that the water comes in. */
     double clearDiving(int x, int y, int z) {
         int flags = this.at(x, y, z);
@@ -243,7 +314,7 @@ final class Terrain {
 
     private double digTicks(int x, int y, int z) {
         BlockState state = this.state(x, y, z);
-        if (state == null) {
+        if (state == null || this.player == null) {
             // A search takes several ticks, and in the meantime this land was unloaded
             return IMPOSSIBLE;
         }

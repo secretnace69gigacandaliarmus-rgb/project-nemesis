@@ -54,6 +54,8 @@ public class CommanderScreen extends Screen {
     private static final int BOTTOM = HEIGHT - 26;
     private static final int BUTTON = 20;
     private static final int REFRESH_TICKS = 10;
+    /** On the page with the orders: where the list of targets begins. */
+    private static final int TARGETS = 24 + (Duty.values().length + 1) / 2 * 22 + 2;
 
     private static final int LABEL = NemesisEditorScreen.LABEL;
     private static final int TEXT = NemesisEditorScreen.TEXT;
@@ -554,7 +556,7 @@ public class CommanderScreen extends Screen {
             button.active = this.duty != each || !needsTarget(each);
         }
         if (needsTarget(this.duty)) {
-            this.sideList = this.addList(LIST_X, 126, WIDTH - 16, BOTTOM - 130, 12);
+            this.sideList = this.addList(LIST_X, TARGETS + 11, WIDTH - 16, BOTTOM - TARGETS - 15, 12);
         }
         this.button("back", LIST_X, BOTTOM, 90, () -> {
             this.ordering = false;
@@ -563,7 +565,7 @@ public class CommanderScreen extends Screen {
     }
 
     private static boolean needsTarget(Duty duty) {
-        return duty == Duty.HUNT || duty == Duty.ATTACK || duty == Duty.GUARD || duty.aboutTreasure();
+        return duty.hasTarget();
     }
 
     // ------------------------------------------------------------------ Rows
@@ -899,10 +901,10 @@ public class CommanderScreen extends Screen {
     private void drawOrders(GuiGraphics graphics) {
         this.line(graphics, text("order_for", this.groupName(this.group())), LIST_X, 9, WIDTH - 16, 0xFFFFFF);
         if (needsTarget(this.duty)) {
-            this.line(graphics, text("target." + this.duty.name().toLowerCase(Locale.ROOT)), LIST_X, 115, WIDTH - 16, LABEL);
+            this.line(graphics, text("target." + this.duty.name().toLowerCase(Locale.ROOT)), LIST_X, TARGETS, WIDTH - 16, LABEL);
         }
-        if (this.duty == Duty.ATTACK && this.all("Mobs").isEmpty() || this.duty.aboutTreasure() && this.all("Treasures").isEmpty()) {
-            graphics.drawWordWrap(this.font, text(this.duty == Duty.ATTACK ? "no_mobs" : "no_treasures"), this.left + LIST_X + 6, this.top + 146, WIDTH - 28, FAINT);
+        if (this.duty == Duty.ATTACK && this.all("Mobs").isEmpty() || needsTarget(this.duty) && this.duty.aboutTreasure() && this.all("Treasures").isEmpty()) {
+            graphics.drawWordWrap(this.font, text(this.duty == Duty.ATTACK ? "no_mobs" : "no_treasures"), this.left + LIST_X + 6, this.top + TARGETS + 24, WIDTH - 28, FAINT);
         }
     }
 }

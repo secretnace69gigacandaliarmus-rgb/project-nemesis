@@ -1,5 +1,6 @@
 package com.projectnemesis.hunt;
 
+import com.projectnemesis.ProjectNemesis;
 import com.projectnemesis.body.Backpack;
 import com.projectnemesis.body.NemesisPlayer;
 import com.projectnemesis.brain.NemesisBrain;
@@ -48,6 +49,13 @@ public final class Hunter {
     public enum Activity {
         WAITING, HUNTING, SNEAKING, SNIPING, STALKING, EATING, COLLECTING, HUNTING_FOOD, TO_PORTAL, FIGHTING,
         STROLLING, GUARDING, PROTECTING, STEALING, CARRYING, SURVIVING, FLEEING,
+        /** Waits for the others of his team. */
+        GATHERING,
+        ESCORTING,
+        /** On the way to where a thief will be. */
+        INTERCEPTING,
+        /** Gets back what belongs to his team. */
+        RETURNING,
         /** In a hole in the ground, see {@link Shelter}. */
         HIDING,
         /** Switched off. */
@@ -56,6 +64,10 @@ public final class Hunter {
 
     /** This far he walks around while there is nothing to do. */
     private static final int STROLL = 10;
+    /** Ticks without any movement after which he tries something else. */
+    private static final int STEP_ASIDE = 160;
+    private static final int DIG_OUT = 400;
+    private static final int HELPLESS = 700;
 
     private final NemesisPlayer player;
     private final NemesisBrain brain;
@@ -74,6 +86,13 @@ public final class Hunter {
     private BlockPos strollTo;
     private int strollAgain;
     private float gaze;
+    /** Where he was a second ago, and for how long he has wanted to get somewhere without moving at all. */
+    private Vec3 restedAt = Vec3.ZERO;
+    private int stuck;
+    /** A few steps to the side, because something does not work. */
+    @Nullable
+    private BlockPos aside;
+    private int asideUntil;
 
     public Hunter(NemesisPlayer player, NemesisBrain brain) {
         this.player = player;
@@ -95,6 +114,11 @@ public final class Hunter {
         return this.navigator;
     }
 
+    /** For how many ticks he has wanted to get somewhere without moving at all. */
+    public int stuck() {
+        return this.stuck;
+    }
+
     /** Switched off: nothing moves anymore. */
     public void sleep() {
         this.activity = Activity.OFF;
@@ -108,6 +132,48 @@ public final class Hunter {
      * @param calm no enemy is close
      */
     public void tick(Mission mission, @Nullable LivingEntity prey, Approach approach, boolean calm) {
+        if (this.aside != null && this.player.tickCount < this.asideUntil && !cell(this.player).closerThan(this.aside, 1.5)) {
+            this.navigator.walkTo(this.aside, 1.0, true);
+        } else {
+            this.aside = null;
+            this.act(mission, prey, approach, calm);
+        }
+        this.watch();
+    }
+
+    /** Somebody who wants to get somewhere but does not move for a long time helps himself, whatever the reason is. */
+    private void watch() {
+        if (this.player.tickCount % 20 != 0) {
+            return;
+        }
+        boolean tries = this.navigator.isAsked() && !this.navigator.isWorking();
+        boolean still = this.player.position().distanceToSqr(this.restedAt) < 0.5;
+        this.restedAt = this.player.position();
+        this.stuck = tries && still ? this.stuck + 20 : 0;
+        if (this.stuck == 0) {
+            return;
+        }
+        if (this.stuck % STEP_ASIDE == 0) {
+            this.navigator.startOver();
+            this.aside = Spots.near(this.player.serverLevel(), cell(this.player), 4.0, this.player.getRandom());
+            this.asideUntil = this.player.tickCount + 60;
+        }
+        if (this.stuck == DIG_OUT) {
+            // Not even that has helped
+            this.navigator.digOut();
+        }
+        if (this.stuck >= HELPLESS) {
+            this.stuck = 0;
+            BlockPos here = cell(this.player);
+            Spots.around(this.player.serverLevel(), here, 5.0).stream().filter(spot -> !spot.equals(here)).findFirst().ifPresent(spot -> {
+                Vec3 place = Spots.footing(this.player.level(), spot);
+                ProjectNemesis.LOGGER.debug("{} was stuck at {}", this.player.getGameProfile().getName(), this.player.position());
+                this.player.teleportTo(this.player.serverLevel(), place.x, place.y, place.z, this.player.getYRot(), this.player.getXRot());
+            });
+        }
+    }
+
+    private void act(Mission mission, @Nullable LivingEntity prey, Approach approach, boolean calm) {
         if (this.player.tickCount % 20 == 0 && calm) {
             this.player.hands().backpack().dress();
         }
@@ -170,7 +236,7 @@ public final class Hunter {
             if (this.player.tickCount % 10 != 0 || Shelter.close(this.player)) {
                 this.lookAround();
             }
-        } else if (post.activity() == Activity.STEALING && post.look() != null) {
+        } else if (post.activity() == Activity.STEALING && post.look() != null && post.radius() <= 2.0) {
             this.player.legs().look(post.look(), 20.0F);
             if (this.player.tickCount % 6 == 0) {
                 this.player.swing(InteractionHand.MAIN_HAND);
@@ -185,7 +251,7 @@ public final class Hunter {
     /** Thieves and refugees come through walls if they have to. Bodyguards and guests do not. */
     private static boolean breaksThings(Activity activity) {
         return switch (activity) {
-            case STEALING, CARRYING, COLLECTING, FLEEING, HIDING -> true;
+            case STEALING, CARRYING, COLLECTING, RETURNING, ESCORTING, INTERCEPTING, FLEEING, HIDING -> true;
             default -> false;
         };
     }
@@ -208,11 +274,9 @@ public final class Hunter {
         if (this.strollTo == null && --this.strollAgain <= 0) {
             BlockPos center = home == null ? here : home;
             boolean lost = !here.closerThan(center, STROLL * 2.0);
-            BlockPos spot = lost ? center : surface(this.player.level(), center.offset(this.player.getRandom().nextInt(STROLL * 2 + 1) - STROLL, 0,
-                    this.player.getRandom().nextInt(STROLL * 2 + 1) - STROLL));
-            boolean near = lost || Math.abs(spot.getY() - center.getY()) < 5 && this.player.level().getFluidState(spot.below()).isEmpty();
-            this.strollTo = near ? spot : null;
-            this.strollAgain = near ? 0 : 20;
+            BlockPos spot = lost ? center : Spots.near(this.player.serverLevel(), center, 2.0 + this.player.getRandom().nextInt(STROLL), this.player.getRandom());
+            this.strollTo = spot;
+            this.strollAgain = spot != null ? 0 : 60;
             this.navigator.startOver();
         }
         if (this.strollTo == null) {
@@ -315,11 +379,11 @@ public final class Hunter {
     }
 
     /**
-     * The block in which something stands or lies. Paths and fields are a little lower than a whole block, so for the game
-     * somebody on them is inside the ground.
+     * The block in which something stands or lies. Paths, fields and deep snow are a little lower than a whole block, so for the
+     * game somebody on them is inside the ground. On a slab or a carpet it is the block with the slab or the carpet.
      */
     public static BlockPos cell(Entity entity) {
-        return entity.onGround() && !entity.isInWater() ? BlockPos.containing(entity.getX(), entity.getY() + 0.2, entity.getZ()) : entity.blockPosition();
+        return entity.onGround() && !entity.isInWater() ? BlockPos.containing(entity.getX(), entity.getY() + Surveyor.EDGE, entity.getZ()) : entity.blockPosition();
     }
 
     /** The place below someone, also if he is in the air. */

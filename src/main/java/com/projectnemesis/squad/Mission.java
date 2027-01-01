@@ -4,6 +4,7 @@ import com.projectnemesis.body.NemesisPlayer;
 import com.projectnemesis.config.NemesisConfig;
 import com.projectnemesis.hunt.Hunter;
 import com.projectnemesis.hunt.Shelter;
+import com.projectnemesis.hunt.Spots;
 import com.projectnemesis.hunt.Survivor;
 import com.projectnemesis.rival.Rival;
 import com.projectnemesis.rival.Rivals;
@@ -11,7 +12,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.animal.Animal;
@@ -36,9 +36,16 @@ public final class Mission {
     /** A bodyguard does not go further away than this from the one he guards. */
     private static final double LEASH = 26.0;
     /** Whoever comes this close to a treasure means trouble. */
-    private static final double INTRUDER = 13.0;
+    private static final double INTRUDER = 14.0;
+    /** One of the guards always stays this close to it, so nobody can lure all of them away. */
+    private static final double KEEPER = 8.0;
     /** But nobody is chased further than this from it. */
     private static final double CHASE = 30.0;
+    /** From here on they are at the treasure of the others. Before that they wait for each other. */
+    private static final double ASSAULT = 20.0;
+    private static final int MAX_WAITING = 20 * 10;
+    /** So often a guard goes to the next place. */
+    private static final int PATROL_TICKS = 20 * 9;
     /** Bodyguards who are left behind further than this catch up like tamed wolves do. */
     private static final double LEFT_BEHIND = 48.0;
     private static final int UPDATE_TICKS = 5;
@@ -62,9 +69,19 @@ public final class Mission {
     private LivingEntity ward;
     @Nullable
     private Treasure treasure;
+    /** His part of the plan if it is about treasures, see {@link Captain}. */
+    @Nullable
+    private Captain.Role role;
+    /** He works on the treasure as soon as he can reach it. */
+    private boolean takes;
     @Nullable
     private Post post;
     private boolean runs;
+    /** So long he has been waiting for the others. */
+    private int waited;
+    /** Where the one he guards was a moment ago, and since when he has not moved, in ticks. */
+    private Vec3 wardAt = Vec3.ZERO;
+    private int wardRests;
     /** Around here he spends his time while there is nothing to do. */
     @Nullable
     private GlobalPos home;
@@ -101,6 +118,12 @@ public final class Mission {
         return this.runs;
     }
 
+    /** What he does in the plan of his team, null if it is not about treasures. */
+    @Nullable
+    public Captain.Role role() {
+        return this.role;
+    }
+
     @Nullable
     public BlockPos home() {
         return this.home == null || this.home.dimension() != this.body.level().dimension() ? null : this.home.pos();
@@ -121,7 +144,7 @@ public final class Mission {
         if (this.body.tickCount % UPDATE_TICKS == 0 || this.prey != null && (this.prey.isRemoved() || !this.prey.isAlive())) {
             this.update();
         }
-        if (this.order.duty() == Duty.STEAL && this.treasure != null && this.treasure.state() == Treasure.State.HOME && this.reaches(this.treasure)) {
+        if (this.takes && this.treasure != null && this.treasure.state() == Treasure.State.HOME && this.reaches(this.treasure)) {
             this.squads().treasures().work(this.treasure, this.body);
         }
     }
@@ -138,6 +161,8 @@ public final class Mission {
         this.prey = null;
         this.ward = null;
         this.treasure = null;
+        this.role = null;
+        this.takes = false;
         this.post = null;
         this.runs = false;
         this.friends = this.findFriends();
@@ -149,8 +174,7 @@ public final class Mission {
             case BATTLE -> this.battle(old);
             case ATTACK -> this.attack();
             case GUARD -> this.guard(old);
-            case PROTECT -> this.protect(old);
-            case STEAL -> this.steal(old);
+            case PROTECT, STEAL, TREASURES -> this.treasures(old);
             case SURVIVE -> this.survive(old);
             case REST -> { }
         }
@@ -285,18 +309,30 @@ public final class Mission {
             return;
         }
         this.prey = this.closest(old, this.threats(this.ward), LEASH * 2.0);
-        // Everybody has his own place around him
-        List<NemesisPlayer> guards = this.colleagues();
-        int index = Math.max(0, guards.indexOf(this.body));
-        double angle = Math.PI * 2.0 * index / Math.max(1, guards.size()) + 0.6;
-        double away = guards.size() > 4 ? 4.5 : 3.2;
         BlockPos ground = Hunter.ground(this.ward);
-        BlockPos slot = ground.offset(Mth.floor(Math.cos(angle) * away + 0.5), 0, Mth.floor(Math.sin(angle) * away + 0.5));
-        double distance = this.body.level() == level ? this.body.distanceTo(this.ward) : 1.0E6;
-        boolean still = this.ward.getDeltaMovement().horizontalDistanceSqr() < 0.003;
-        this.post = distance < 6.0 && still ? new Post(level, Hunter.cell(this.body), 2.0, false, Hunter.Activity.GUARDING, null)
-                : new Post(level, distance > 10.0 ? ground : slot, distance > 10.0 ? 4.0 : 1.4, distance > 5.0, Hunter.Activity.GUARDING, null);
         this.home = GlobalPos.of(level.dimension(), ground);
+        this.wardRests = this.wardAt.distanceToSqr(this.ward.position()) < 0.04 ? this.wardRests + UPDATE_TICKS : 0;
+        this.wardAt = this.ward.position();
+        double distance = this.body.level() == level ? this.body.distanceTo(this.ward) : 1.0E6;
+        if (this.wardRests >= 30) {
+            // Everybody has his own place around him and keeps an eye on his side
+            List<NemesisPlayer> guards = this.colleagues();
+            List<BlockPos> ring = this.squads().captain().ring(this.ward.getUUID(), level, ground, 2.0, guards.size() > 4 ? 6.5 : 4.5, guards.size());
+            int index = guards.indexOf(this.body);
+            if (index >= 0 && index < ring.size()) {
+                BlockPos spot = ring.get(index);
+                this.post = new Post(level, spot, 1.1, distance > 7.0, Hunter.Activity.GUARDING, outwards(this.ward.position(), spot));
+                return;
+            }
+        }
+        this.post = distance < 6.0 ? new Post(level, Hunter.cell(this.body), 2.0, false, Hunter.Activity.GUARDING, null)
+                : new Post(level, ground, 3.5, true, Hunter.Activity.GUARDING, null);
+    }
+
+    /** What somebody looks at who stands there and watches out for everybody in the middle. */
+    private static Vec3 outwards(Vec3 middle, BlockPos spot) {
+        Vec3 way = Vec3.atBottomCenterOf(spot).subtract(middle).multiply(1.0, 0.0, 1.0);
+        return Vec3.atCenterOf(spot).add(way.lengthSqr() < 0.01 ? new Vec3(20.0, 1.0, 0.0) : way.normalize().scale(20.0).add(0.0, 1.0, 0.0));
     }
 
     /** All who guard the same person, always in the same order. */
@@ -346,9 +382,9 @@ public final class Mission {
             return false;
         }
         this.behind = 0;
-        BlockPos spot = Rivals.placeNear(level, this.ward.blockPosition(), this.body.getRandom(), 7);
+        Vec3 spot = Spots.footing(level, Rivals.placeNear(level, this.ward.blockPosition(), this.body.getRandom(), 7));
         this.body.nemesisBrain().hunter().navigator().stop();
-        this.body.teleportTo(level, spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5, this.body.getYRot(), 0.0F);
+        this.body.teleportTo(level, spot.x, spot.y, spot.z, this.body.getYRot(), 0.0F);
         return true;
     }
 
@@ -362,44 +398,181 @@ public final class Mission {
         return treasure.home().dimension() == this.body.level().dimension() && dx * dx + dz * dz < Treasures.REACH * Treasures.REACH && Math.abs(dy) < 3.0;
     }
 
-    private void protect(@Nullable LivingEntity old) {
-        Treasures all = this.squads().treasures();
-        this.treasure = this.order.target() != null ? all.byId(this.order.target()) : all.nearest(this.body, treasure -> true);
-        ServerLevel level = this.treasure == null ? null : all.level(this.treasure);
-        if (level == null || all.position(this.treasure) == null) {
+    /** His part of what the {@link Captain} has planned for the team. */
+    private void treasures(@Nullable LivingEntity old) {
+        Captain.Task task = this.squads().captain().taskOf(this.body);
+        if (task == null) {
+            this.goHome(Hunter.Activity.WAITING);
             return;
         }
-        List<NemesisPlayer> guards = this.colleagues();
-        int index = Math.max(0, guards.indexOf(this.body));
+        Treasures all = this.squads().treasures();
+        this.treasure = task.treasure();
+        this.role = task.role();
+        ServerLevel level = all.level(this.treasure);
         Vec3 center = all.position(this.treasure);
-        switch (this.treasure.state()) {
-            case HOME -> {
-                this.prey = this.closest(old, this.around(center, level), CHASE);
-                double angle = Math.PI * 2.0 * index / Math.max(1, guards.size()) + 0.4;
-                double away = 3.0 + index % 2 * 1.5;
-                BlockPos slot = BlockPos.containing(center.x + Math.cos(angle) * away, center.y, center.z + Math.sin(angle) * away);
-                Vec3 outwards = center.add(Math.cos(angle) * 20.0, 1.0, Math.sin(angle) * 20.0);
-                this.post = new Post(level, slot, 2.0, this.body.distanceToSqr(center) > 100.0, Hunter.Activity.PROTECTING, outwards);
-            }
-            case CARRIED -> {
-                LivingEntity carrier = this.squads().find(this.treasure.carrier());
-                if (carrier != null && this.body.canFight(carrier)) {
-                    this.prey = carrier;
-                }
-            }
-            case DROPPED -> this.fetch(level, center, guards, old);
+        if (level == null || center == null) {
+            return;
+        }
+        switch (task.role()) {
+            case DEFEND -> this.defend(task, level, center, old);
+            case ATTACK -> this.assault(task, level, center, old);
+            case CARRY -> this.carry(all, level, old);
+            case ESCORT -> this.escort(task, level, old);
+            case INTERCEPT -> this.intercept(all, level);
+            case RECOVER, FETCH -> this.fetch(task, level, center, old);
         }
     }
 
-    /** The one who is closest picks it up, the others keep everybody else away from it. */
-    private void fetch(ServerLevel level, Vec3 center, List<NemesisPlayer> team, @Nullable LivingEntity old) {
-        NemesisPlayer first = this.closestTo(center, level, team);
-        if (first == this.body) {
+    /** Keeps everybody else away from it, and walks around it while nobody comes. */
+    private void defend(Captain.Task task, ServerLevel level, Vec3 center, @Nullable LivingEntity old) {
+        BlockPos middle = BlockPos.containing(center);
+        if (this.treasure.state() == Treasure.State.CARRIED) {
+            // Others are after the thief, so he waits where it belongs
+            level = this.body.server.getLevel(this.treasure.home().dimension());
+            middle = this.treasure.home().pos();
+            center = Vec3.atCenterOf(middle);
+            if (level == null) {
+                return;
+            }
+        }
+        boolean keeper = task.of() > 1 && this.closestTo(center, level, this.squads().captain().with(task)) == this.body;
+        this.prey = this.closest(old, this.around(center, level, keeper ? KEEPER : INTRUDER, old), CHASE);
+        List<BlockPos> ring = this.squads().captain().ring(this.treasure.id(), level, middle, 2.0, 6.5, 8);
+        boolean hurry = this.body.distanceToSqr(center) > 100.0;
+        if (ring.isEmpty()) {
+            this.post = new Post(level, middle, 4.0, hurry, Hunter.Activity.PROTECTING, null);
+            return;
+        }
+        int turn = this.body.server.getTickCount() / PATROL_TICKS;
+        BlockPos spot = ring.get((task.index() * ring.size() / task.of() + turn) % ring.size());
+        LivingEntity stranger = this.around(center, level, CHASE + 10.0, null).stream().min(Comparator.comparingDouble(this.body::distanceToSqr)).orElse(null);
+        this.post = new Post(level, spot, 1.2, hurry, Hunter.Activity.PROTECTING, stranger != null ? stranger.getEyePosition() : outwards(center, spot));
+    }
+
+    /** They go there together, get rid of the guards, and the one who is closest takes it. */
+    private void assault(Captain.Task task, ServerLevel level, Vec3 center, @Nullable LivingEntity old) {
+        List<NemesisPlayer> team = this.squads().captain().with(task);
+        double away = this.body.level() == level ? Math.sqrt(this.body.distanceToSqr(center)) : 1.0E6;
+        if (away > ASSAULT && this.farAhead(team, center, away)) {
+            this.post = new Post(level, Hunter.cell(this.body), 3.0, false, Hunter.Activity.GATHERING, center);
+            return;
+        }
+        List<LivingEntity> guards = this.around(center, level, INTRUDER, old);
+        boolean first = this.closestTo(center, level, team) == this.body;
+        // Whoever is not busy with one of the others has time for him
+        boolean idle = guards.stream().anyMatch(guard -> team.stream().noneMatch(friend -> friend != this.body && friend.nemesisBrain().target() == guard
+                && friend.distanceTo(guard) < 7.0F));
+        this.takes = first || guards.isEmpty();
+        this.runs = this.takes && !idle && away < ASSAULT;
+        this.prey = this.runs || guards.isEmpty() ? null : this.closest(old, guards, CHASE);
+        this.post = new Post(level, this.treasure.home().pos(), this.takes ? 2.0 : 4.0, true, Hunter.Activity.STEALING, center);
+    }
+
+    /** At least half of the others who go there with him are far behind. He only waits for a while. */
+    private boolean farAhead(List<NemesisPlayer> team, Vec3 goal, double away) {
+        int behind = 0;
+        for (NemesisPlayer friend : team) {
+            boolean late = friend != this.body && friend.level() == this.body.level() && friend.distanceTo(this.body) < 50.0F
+                    && Math.sqrt(friend.distanceToSqr(goal)) > away + 8.0;
+            behind += late ? 1 : 0;
+        }
+        boolean waits = behind > 0 && behind * 2 >= team.size() - 1;
+        this.waited = waits ? this.waited + UPDATE_TICKS : Math.max(0, this.waited - 1);
+        return waits && this.waited < MAX_WAITING;
+    }
+
+    /** Brings it home. As long as their own one is gone this does not count, so somebody has to get it back first. */
+    private void carry(Treasures all, ServerLevel level, @Nullable LivingEntity old) {
+        this.runs = true;
+        GlobalPos goal = all.goal(this.body, this.treasure);
+        ServerLevel there = goal == null ? null : this.body.server.getLevel(goal.dimension());
+        if (there == null) {
+            this.post = new Post(level, this.awayFrom(this.treasure.home().pos()), 6.0, true, Hunter.Activity.CARRYING, null);
+            return;
+        }
+        Treasure missing = all.counts(this.body) ? null : all.missing(this.body);
+        if (missing != null && !this.squads().captain().othersSave(this.body) && this.getBack(all, missing)) {
+            return;
+        }
+        if (missing != null && there == this.body.level() && goal.pos().closerToCenterThan(this.body.position(), 9.0)) {
+            // Here he waits, and here he can defend himself
+            this.runs = false;
+            this.prey = this.closest(old, this.around(Vec3.atCenterOf(goal.pos()), there, 10.0, old), 14.0);
+        }
+        this.post = new Post(there, goal.pos(), 1.5, true, Hunter.Activity.CARRYING, null);
+    }
+
+    /** Nobody else is left for it, so he goes after their own one although he carries the one of the others. */
+    private boolean getBack(Treasures all, Treasure missing) {
+        if (missing.state() == Treasure.State.CARRIED) {
+            LivingEntity thief = this.squads().find(missing.carrier());
+            if (thief != null && this.body.canFight(thief)) {
+                this.runs = false;
+                this.prey = thief;
+                return true;
+            }
+            return false;
+        }
+        ServerLevel level = all.level(missing);
+        Vec3 place = all.position(missing);
+        if (level == null || place == null) {
+            return false;
+        }
+        this.post = new Post(level, BlockPos.containing(place), 0.6, true, Hunter.Activity.RETURNING, null);
+        return true;
+    }
+
+    /** Runs beside the one who carries it, and fights whoever wants to stop him. */
+    private void escort(Captain.Task task, ServerLevel level, @Nullable LivingEntity old) {
+        LivingEntity carrier = this.squads().find(this.treasure.carrier());
+        if (carrier == null) {
+            return;
+        }
+        List<LivingEntity> threats = this.threats(carrier);
+        threats.addAll(this.around(carrier.position(), level, INTRUDER, old));
+        this.prey = this.closest(old, threats, LEASH);
+        this.post = new Post(level, Hunter.ground(carrier), 3.0 + task.index(), true, Hunter.Activity.ESCORTING, null);
+    }
+
+    /** Somebody runs away with it. He does not run after him, but to where he will be. */
+    private void intercept(Treasures all, ServerLevel level) {
+        LivingEntity thief = this.squads().find(this.treasure.carrier());
+        if (thief == null || !this.body.canFight(thief)) {
+            return;
+        }
+        GlobalPos goal = all.goal(thief, this.treasure);
+        boolean far = this.body.level() == level && this.body.distanceTo(thief) > 12.0F && goal != null && goal.dimension() == level.dimension();
+        Vec3 spot = far ? this.cutOff(thief, Vec3.atBottomCenterOf(goal.pos())) : null;
+        if (spot == null) {
+            this.prey = thief;
+            return;
+        }
+        this.post = new Post(level, Hunter.surface(level, BlockPos.containing(spot)), 2.5, true, Hunter.Activity.INTERCEPTING, thief.getEyePosition());
+    }
+
+    /** The first place on the way of a runner where he can be before him. Null if he would always come too late. */
+    @Nullable
+    private Vec3 cutOff(LivingEntity runner, Vec3 end) {
+        Vec3 way = end.subtract(runner.position());
+        double length = way.horizontalDistance();
+        for (int i = 1; i <= 16; i++) {
+            Vec3 spot = runner.position().add(way.scale(i / 16.0));
+            if (spot.subtract(this.body.position()).horizontalDistance() < length * i / 16.0) {
+                return spot;
+            }
+        }
+        return null;
+    }
+
+    /** It lies on the ground. The one who is closest gets it, the others keep everybody else away from it. */
+    private void fetch(Captain.Task task, ServerLevel level, Vec3 center, @Nullable LivingEntity old) {
+        Hunter.Activity activity = task.role() == Captain.Role.RECOVER ? Hunter.Activity.RETURNING : Hunter.Activity.COLLECTING;
+        if (this.closestTo(center, level, this.squads().captain().with(task)) == this.body) {
             this.runs = true;
-            this.post = new Post(level, BlockPos.containing(center), 0.6, true, Hunter.Activity.COLLECTING, null);
+            this.post = new Post(level, BlockPos.containing(center), 0.6, true, activity, null);
         } else {
-            this.prey = this.closest(old, this.around(center, level), CHASE);
-            this.post = new Post(level, BlockPos.containing(center), 5.0, true, this.order.duty() == Duty.PROTECT ? Hunter.Activity.PROTECTING : Hunter.Activity.STEALING, null);
+            this.prey = this.closest(old, this.around(center, level, INTRUDER, old), CHASE);
+            this.post = new Post(level, BlockPos.containing(center), 4.0, true, activity, null);
         }
     }
 
@@ -409,65 +582,15 @@ public final class Mission {
                 .min(Comparator.comparingDouble(other -> other.position().distanceToSqr(center) * (other == this.body ? 1.0 : 1.05))).orElse(null);
     }
 
-    /** Everybody near a treasure who does not belong there. */
-    private List<LivingEntity> around(Vec3 center, ServerLevel level) {
+    /** Everybody near this place who does not belong there. Whom he is after already, he follows a little further. */
+    private List<LivingEntity> around(Vec3 center, ServerLevel level, double radius, @Nullable LivingEntity old) {
         List<LivingEntity> found = new ArrayList<>();
         for (ServerPlayer player : level.players()) {
-            if (player.position().distanceToSqr(center) < INTRUDER * INTRUDER && this.body.canFight(player)) {
+            if (player.position().closerThan(center, player == old ? Math.min(CHASE, radius * 1.8) : radius) && this.body.canFight(player)) {
                 found.add(player);
             }
         }
         return found;
-    }
-
-    private void steal(@Nullable LivingEntity old) {
-        Treasures all = this.squads().treasures();
-        this.treasure = this.order.target() != null ? all.byId(this.order.target())
-                : all.nearest(this.body, treasure -> treasure.squad() == 0 || treasure.squad() != this.rival.squad());
-        ServerLevel level = this.treasure == null ? null : all.level(this.treasure);
-        if (level == null || all.position(this.treasure) == null) {
-            return;
-        }
-        Vec3 center = all.position(this.treasure);
-        List<NemesisPlayer> team = this.colleagues();
-        switch (this.treasure.state()) {
-            case HOME -> {
-                if (this.rival.squad() != 0 && this.treasure.squad() == this.rival.squad()) {
-                    // It is his already
-                    this.post = new Post(level, this.treasure.home().pos(), 5.0, false, Hunter.Activity.PROTECTING, null);
-                    this.prey = this.closest(old, this.around(center, level), CHASE);
-                    return;
-                }
-                List<LivingEntity> guards = this.around(center, level);
-                boolean first = this.closestTo(center, level, team) == this.body;
-                // Alone he has to get rid of the guards first. In a team one of them goes for the treasure.
-                this.runs = first && (guards.isEmpty() || team.size() > 1);
-                this.prey = this.runs ? null : this.closest(old, guards, CHASE);
-                this.post = new Post(level, this.treasure.home().pos(), first ? 2.0 : 4.0, true, Hunter.Activity.STEALING, center);
-            }
-            case CARRIED -> this.escort(all, old);
-            case DROPPED -> this.fetch(level, center, team, old);
-        }
-    }
-
-    private void escort(Treasures all, @Nullable LivingEntity old) {
-        LivingEntity carrier = this.squads().find(this.treasure.carrier());
-        if (carrier == null) {
-            return;
-        }
-        ServerLevel level = (ServerLevel) carrier.level();
-        if (carrier == this.body) {
-            this.runs = true;
-            GlobalPos goal = all.goal(this.body, this.treasure);
-            ServerLevel there = goal == null ? null : this.body.server.getLevel(goal.dimension());
-            this.post = there != null ? new Post(there, goal.pos(), 1.5, true, Hunter.Activity.CARRYING, null)
-                    : new Post(level, this.awayFrom(this.treasure.home().pos()), 6.0, true, Hunter.Activity.CARRYING, null);
-        } else if (this.squads().friends(this.body, carrier)) {
-            this.prey = this.closest(old, this.threats(carrier), LEASH);
-            this.post = new Post(level, Hunter.ground(carrier), 3.5, true, Hunter.Activity.CARRYING, null);
-        } else if (this.body.canFight(carrier)) {
-            this.prey = carrier;
-        }
     }
 
     /** Straight on, as far away as he needs to be. */
@@ -544,8 +667,10 @@ public final class Mission {
             case HUNT -> this.order.target() == null && this.huntable(player);
             case BATTLE -> this.combatant(player);
             case GUARD -> this.ward != null && player instanceof NemesisPlayer nemesis && (nemesis.nemesisBrain().prey() == this.ward || nemesis.nemesisBrain().target() == this.ward);
-            case PROTECT -> this.nearTreasure(player) || this.treasure != null && player.getUUID().equals(this.treasure.carrier());
-            case STEAL -> this.nearTreasure(player) || player instanceof NemesisPlayer nemesis && this.friends.contains(nemesis.nemesisBrain().target());
+            // The other side is an enemy wherever they meet. Everybody else only if he comes too close.
+            case PROTECT, STEAL, TREASURES -> this.squads().opposes(this.body, player) || this.nearTreasure(player)
+                    || this.treasure != null && player.getUUID().equals(this.treasure.carrier())
+                    || player instanceof NemesisPlayer nemesis && this.friends.contains(nemesis.nemesisBrain().target());
             case ATTACK, SURVIVE, REST -> false;
         };
     }
@@ -557,14 +682,17 @@ public final class Mission {
 
     /** What counts more than being close: his actual goal. */
     public double importance(LivingEntity other) {
+        if (this.treasure != null && other.getUUID().equals(this.treasure.carrier())) {
+            return 6.0;
+        }
         if (other == this.prey) {
-            return this.treasure != null && other.getUUID().equals(this.treasure.carrier()) ? 6.0 : 2.0;
+            return 2.0;
         }
         return this.ward != null && this.ward.getLastHurtByMob() == other ? 2.0 : 0.0;
     }
 
     /** How far he may go away to pick something up or to look for food. */
     public boolean mayWander() {
-        return !this.runs && this.order.duty() != Duty.GUARD && this.order.duty() != Duty.PROTECT;
+        return !this.runs && this.order.duty() != Duty.GUARD && (this.role == null || this.role == Captain.Role.ATTACK);
     }
 }

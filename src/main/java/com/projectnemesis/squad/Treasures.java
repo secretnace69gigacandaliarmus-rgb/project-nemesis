@@ -3,6 +3,7 @@ package com.projectnemesis.squad;
 import com.projectnemesis.ProjectNemesis;
 import com.projectnemesis.body.NemesisPlayer;
 import com.projectnemesis.config.NemesisConfig;
+import com.projectnemesis.hunt.Spots;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
@@ -30,6 +31,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.ChestType;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
@@ -170,6 +172,7 @@ public final class Treasures {
 
     public void give(Treasure treasure, @Nullable Squad squad) {
         treasure.squad = squad == null ? 0 : squad.id();
+        treasure.keeper = null;
         this.squads.changed();
     }
 
@@ -178,18 +181,39 @@ public final class Treasures {
     /** Whether somebody belongs to those who watch over it. */
     public boolean protects(LivingEntity who, Treasure treasure) {
         Squad his = this.squads.ofAnyone(who);
-        if (his != null && his.id() == treasure.squad) {
+        int squad = his == null ? 0 : his.id();
+        if (squad != 0 && squad == treasure.squad || who.getUUID().equals(treasure.keeper)) {
             return true;
         }
         Match match = this.squads.match();
-        if (his != null && match != null && match.watchesOver(his.id(), treasure)) {
+        if (squad != 0 && match != null && match.watchesOver(squad, treasure)) {
             return true;
         }
-        if (who instanceof NemesisPlayer nemesis) {
-            Order order = this.squads.orderOf(nemesis.rival());
-            return order.duty() == Duty.PROTECT && (order.target() == null || order.isAbout(treasure.id()));
+        Order order = who instanceof NemesisPlayer nemesis ? this.squads.orderOf(nemesis.rival()) : his == null ? null : his.order();
+        if (order == null || order.duty() != Duty.PROTECT) {
+            return false;
         }
-        return his != null && his.order().duty() == Duty.PROTECT && (his.order().target() == null || his.order().isAbout(treasure.id()));
+        if (order.target() != null) {
+            return order.isAbout(treasure.id());
+        }
+        // "Any of them" does not mean those of the other teams, unless there is nothing else
+        return treasure.squad == 0 || this.treasures.stream().allMatch(other -> other.squad != 0 && other.squad != squad);
+    }
+
+    /**
+     * Something of his own team that is not at its place at the moment. As long as this is the case, whatever they steal in a
+     * game does not count. Null if everything is fine.
+     */
+    @Nullable
+    public Treasure missing(LivingEntity who) {
+        Squad squad = this.squads.ofAnyone(who);
+        return squad == null ? null : this.treasures.stream().filter(treasure -> treasure.squad == squad.id() && treasure.state != Treasure.State.HOME).findFirst().orElse(null);
+    }
+
+    /** Whether a carrier could finish now. Without a game everybody takes what he can get. */
+    public boolean counts(LivingEntity carrier) {
+        Match match = this.squads.match();
+        return match == null || !match.plays(carrier.getUUID()) || this.missing(carrier) == null;
     }
 
     /** Whether somebody is on the side of the last thief. */
@@ -206,12 +230,28 @@ public final class Treasures {
                 && !(who instanceof NemesisPlayer nemesis && !this.squads.awake(nemesis.rival()));
     }
 
-    /** Whom a carrier has to reach: the base of his team, or a place far enough away. */
+    /** Where a carrier has to go: to the base of his team, to their own treasure, or in a game to where he has started. Null if he only has to get far away. */
     @Nullable
     public GlobalPos goal(LivingEntity carrier, Treasure treasure) {
         Squad squad = this.squads.ofAnyone(carrier);
-        GlobalPos base = squad == null ? null : squad.base();
-        return base != null && !base.pos().closerThan(treasure.home.pos(), 6.0) ? base : null;
+        if (squad == null) {
+            return null;
+        }
+        if (squad.base() != null && farEnough(squad.base(), treasure)) {
+            return squad.base();
+        }
+        GlobalPos own = this.treasures.stream().filter(other -> other.squad == squad.id() && other != treasure).map(Treasure::home)
+                .filter(home -> farEnough(home, treasure)).findFirst().orElse(null);
+        if (own != null) {
+            return own;
+        }
+        Match match = this.squads.match();
+        GlobalPos start = match == null ? null : match.startOf(carrier.getUUID());
+        return start != null && farEnough(start, treasure) ? start : null;
+    }
+
+    private static boolean farEnough(GlobalPos place, Treasure treasure) {
+        return place.dimension() != treasure.home.dimension() || !place.pos().closerThan(treasure.home.pos(), 6.0);
     }
 
     // ------------------------------------------------------------------ Stealing
@@ -219,7 +259,8 @@ public final class Treasures {
     /** A Nemesis works on it for one tick. Several of them are not faster, and as long as a guard stands next to it nobody gets anywhere. */
     public void work(Treasure treasure, NemesisPlayer thief) {
         int now = this.server.getTickCount();
-        if (treasure.state != Treasure.State.HOME || treasure.workedAt == now || this.guarded(treasure, thief)) {
+        // Nobody gets anywhere while somebody hits him
+        if (treasure.state != Treasure.State.HOME || treasure.workedAt == now || thief.hurtTime > 0 || this.guarded(treasure, thief)) {
             return;
         }
         treasure.work = now - treasure.workedAt > 40 ? 1 : treasure.work + 1;
@@ -273,6 +314,7 @@ public final class Treasures {
         treasure.thiefSquad = squad == null ? 0 : squad.id();
         treasure.work = 0;
         treasure.lies = null;
+        this.squads.captain().hurry();
         this.tell("taken", ChatFormatting.GOLD, thief.getDisplayName(), treasure.name());
         level.playSound(null, thief.blockPosition(), SoundEvents.NOTE_BLOCK_BELL.value(), SoundSource.PLAYERS, 1.5F, 0.7F);
         if (thief instanceof ServerPlayer player && !(player instanceof NemesisPlayer)) {
@@ -294,6 +336,7 @@ public final class Treasures {
         treasure.spot = new Vec3(place.x, pos.getY(), place.z);
         treasure.lies = GlobalPos.of(level.dimension(), pos);
         treasure.lyingFor = pos.getY() <= level.getMinBuildHeight() ? LIES_FOR : 0;
+        this.squads.captain().hurry();
         this.tell("dropped", ChatFormatting.YELLOW, treasure.name());
         this.squads.changed();
     }
@@ -316,6 +359,7 @@ public final class Treasures {
         treasure.thiefSquad = 0;
         treasure.lies = null;
         treasure.work = 0;
+        this.squads.captain().hurry();
         this.squads.changed();
     }
 
@@ -347,17 +391,31 @@ public final class Treasures {
         }
         this.removeDisplay(treasure);
         GlobalPos base = this.goal(thief, treasure);
-        BlockPos spot = base != null ? base.pos() : thief.blockPosition();
-        for (int i = 0; i < 4 && !level.getBlockState(spot).canBeReplaced(); i++) {
-            spot = spot.above();
-        }
-        treasure.home = GlobalPos.of(level.dimension(), spot.immutable());
+        BlockPos spot = this.room(level, base != null ? base.pos() : thief.blockPosition());
+        treasure.home = GlobalPos.of(level.dimension(), spot);
         this.place(level, spot, treasure);
         treasure.state = Treasure.State.HOME;
         treasure.carrier = null;
-        treasure.squad = squad == null ? treasure.squad : squad.id();
+        treasure.squad = squad == null ? 0 : squad.id();
+        treasure.keeper = squad == null ? thief.getUUID() : null;
+        this.squads.captain().hurry();
         this.sparkle(level, Vec3.atCenterOf(spot));
         this.squads.changed();
+    }
+
+    /** A free place for the block, here or next to it, and never in the place of another treasure. */
+    private BlockPos room(ServerLevel level, BlockPos wanted) {
+        Set<BlockPos> taken = this.places(level);
+        for (BlockPos spot : Spots.around(level, wanted, 4.0)) {
+            if (!taken.contains(spot) && level.getBlockState(spot).canBeReplaced() && level.getEntitiesOfClass(LivingEntity.class, new AABB(spot)).isEmpty()) {
+                return spot;
+            }
+        }
+        BlockPos spot = wanted;
+        for (int i = 0; i < 4 && !level.getBlockState(spot).canBeReplaced(); i++) {
+            spot = spot.above();
+        }
+        return spot.immutable();
     }
 
     void died(LivingEntity victim) {
@@ -427,8 +485,10 @@ public final class Treasures {
         GlobalPos goal = this.goal(carrier, treasure);
         boolean home = goal == null ? treasure.farFromHome(GlobalPos.of(level.dimension(), carrier.blockPosition()), NemesisConfig.TREASURE_DISTANCE.get()) && carrier.onGround()
                 : goal.dimension() == level.dimension() && goal.pos().closerToCenterThan(carrier.position(), AT_BASE);
-        if (home) {
+        if (home && this.counts(carrier)) {
             this.stolen(treasure, carrier);
+        } else if (home && this.server.getTickCount() % 40 == 0 && carrier instanceof ServerPlayer player) {
+            player.displayClientMessage(Component.translatable("message.projectnemesis.treasure.own_first").withStyle(ChatFormatting.YELLOW), true);
         }
     }
 

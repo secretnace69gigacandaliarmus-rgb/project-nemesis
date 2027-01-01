@@ -70,6 +70,8 @@ public final class Navigator {
     private boolean working;
     private boolean gasping;
     private int waited;
+    /** When somebody has last asked him to go somewhere. */
+    private int askedAt = -100;
     /** The way to the surface while he is short of air. */
     @Nullable
     private List<BlockPos> toAir;
@@ -124,7 +126,18 @@ public final class Navigator {
         return this.go(goal, radius, hurry, false, true);
     }
 
+    /** Whether he wanted to get somewhere just now, no matter whether he knows a way. */
+    public boolean isAsked() {
+        return this.player.tickCount - this.askedAt <= 1;
+    }
+
+    /** From now on he breaks things for a while if he has to, also if he would not do it otherwise. */
+    public void digOut() {
+        this.freeing = 300;
+    }
+
     private boolean go(BlockPos goal, double radius, boolean hurry, boolean sneak, boolean wantsCare) {
+        this.askedAt = this.player.tickCount;
         this.freeing = Math.max(0, this.freeing - 1);
         if (wantsCare && this.freeing == 0 && this.path == null && this.player.tickCount - this.lockChecked >= 40) {
             this.lockChecked = this.player.tickCount;
@@ -658,7 +671,7 @@ public final class Navigator {
     private boolean blocks(BlockPos pos) {
         Level level = this.player.level();
         BlockState state = level.getBlockState(pos);
-        if (state.is(Blocks.POWDER_SNOW)) {
+        if (state.is(Blocks.POWDER_SNOW) || state.is(Blocks.COBWEB)) {
             return true;
         }
         if (state.isAir() || state.getBlock() instanceof DoorBlock || state.getBlock() instanceof FenceGateBlock) {
@@ -715,8 +728,12 @@ public final class Navigator {
                 cells.add(pos);
             }
         }
+        BlockPos sweep = this.sweeps(step, before);
+        if (sweep != null) {
+            cells.add(0, sweep);
+        }
         for (BlockPos cell : cells) {
-            if (this.blocks(cell)) {
+            if (cell.equals(sweep) || this.blocks(cell)) {
                 if (this.careful) {
                     // Somebody has just put it there. He looks for another way.
                     this.refusals++;
@@ -746,6 +763,37 @@ public final class Navigator {
             }
         }
         return false;
+    }
+
+    /**
+     * Something small that is in the way of this step although one could walk over it: nobody gets up, down or a block under
+     * his feet through a slab or a carpet. Null if there is nothing.
+     */
+    @Nullable
+    private BlockPos sweeps(Path.Step step, BlockPos before) {
+        BlockPos pos = step.pos();
+        if (step.kind() == Path.Kind.PILLAR) {
+            return this.cluttered(before) ? before : this.low(pos.above()) ? pos.above() : null;
+        }
+        boolean column = pos.getX() == before.getX() && pos.getZ() == before.getZ();
+        if (!column || pos.getY() == before.getY()) {
+            return null;
+        }
+        BlockPos lid = pos.getY() < before.getY() ? before : pos.above();
+        return this.low(lid) ? lid : null;
+    }
+
+    /** Whether something lies there that one walks over, like a slab, a carpet or a closed trapdoor. */
+    private boolean low(BlockPos pos) {
+        Level level = this.player.level();
+        var shape = level.getBlockState(pos).getCollisionShape(level, pos);
+        return !shape.isEmpty() && shape.max(Direction.Axis.Y) <= 0.6;
+    }
+
+    /** Whether there is something that leaves no room for a new block. */
+    private boolean cluttered(BlockPos pos) {
+        BlockState state = this.player.level().getBlockState(pos);
+        return !state.canBeReplaced() && (this.low(pos) || state.getCollisionShape(this.player.level(), pos).isEmpty());
     }
 
     private void bridge(BlockPos before, BlockPos pos) {

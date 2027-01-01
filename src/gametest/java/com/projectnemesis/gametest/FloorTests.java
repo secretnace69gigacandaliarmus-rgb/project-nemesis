@@ -15,11 +15,14 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.TestFunction;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SnowLayerBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.phys.Vec3;
@@ -30,6 +33,7 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 /** Everything people build floors of. He has to get along on all of them: run, hunt, follow and fight. */
 @GameTestHolder(FloorTests.NAMESPACE)
@@ -51,8 +55,11 @@ public final class FloorTests {
         return (arena, x, z, random) -> set(arena, x, 1, z, state);
     }
 
+    /** So much higher than the floor of the arena everything is built. */
+    private static int lift;
+
     private static void set(Arena arena, int x, int y, int z, BlockState state) {
-        arena.level.setBlock(arena.helper.absolutePos(new BlockPos(x, y, z)), state, 2 | 16);
+        arena.level.setBlock(arena.helper.absolutePos(new BlockPos(x, y + lift, z)), state, 2 | 16);
     }
 
     private static Map<String, Floor> floors() {
@@ -157,7 +164,13 @@ public final class FloorTests {
             tests.add(test("hunts_on_" + name, 700, helper -> hunts(helper, name, floor)));
             tests.add(test("fights_on_" + name, 2600, helper -> fights(helper, name, floor)));
             tests.add(test("follows_on_" + name, 700, helper -> follows(helper, name, floor)));
+            tests.add(test("climbs_from_" + name, 900, helper -> climbs(helper, name, floor)));
+            tests.add(test("digs_through_" + name, 900, helper -> digs(helper, name, floor)));
         });
+        for (String way : new String[]{"stairs", "slab_steps", "ladder", "ladder_and_trapdoor"}) {
+            tests.add(test("house_hunts_" + way, 900, helper -> house(helper, way, false)));
+            tests.add(test("house_follows_" + way, 900, helper -> house(helper, way, true)));
+        }
         return tests;
     }
 
@@ -168,13 +181,121 @@ public final class FloorTests {
     private static Arena prepare(GameTestHelper helper, Floor floor) {
         Arena arena = Arena.enter(helper);
         NemesisConfig.MIN_RETURN.set(600);
+        lay(arena, floor, 0, 1, 1, 22, 22);
+        return arena;
+    }
+
+    private static void lay(Arena arena, Floor floor, int height, int fromX, int fromZ, int toX, int toZ) {
         RandomSource random = RandomSource.create(7);
-        for (int x = 1; x <= 22; x++) {
-            for (int z = 1; z <= 22; z++) {
+        lift = height;
+        for (int x = fromX; x <= toX; x++) {
+            for (int z = fromZ; z <= toZ; z++) {
                 floor.lay(arena, x, z, random);
             }
         }
-        return arena;
+        lift = 0;
+    }
+
+    private static final ItemStack[] EQUIPPED = Stream.concat(Stream.of(Duels.IRON), Stream.of(new ItemStack(Items.IRON_PICKAXE), new ItemStack(Items.COBBLESTONE, 64),
+            new ItemStack(Items.IRON_AXE))).toArray(ItemStack[]::new);
+
+    private static void waitForHit(GameTestHelper helper, Arena arena, ServerPlayer prey, NemesisPlayer body, String what, String name, int limit) {
+        int[] clock = {0};
+        int[] stuck = {0};
+        helper.onEachTick(() -> {
+            clock[0]++;
+            stuck[0] = Math.max(stuck[0], body.nemesisBrain().hunter().stuck());
+            if (prey.getHealth() < 995.0F || clock[0] >= limit) {
+                note(what, name, (clock[0] >= limit ? "NO, " + where(arena, body) : "after " + clock[0]) + (stuck[0] > 40 ? ", stuck for " + stuck[0] : ""));
+                helper.succeed();
+            }
+        });
+    }
+
+    /** Somebody stands on a tower that cannot be dug away, so he has to build. */
+    private static void climbs(GameTestHelper helper, String name, Floor floor) {
+        Arena arena = prepare(helper, floor);
+        arena.fill(Blocks.BEDROCK, 15, 2, 11, 17, 7, 13);
+        ServerPlayer prey = arena.player(16, 12, GameType.SURVIVAL);
+        prey.moveTo(arena.at(16.5, 8.0, 12.5));
+        Arena.toughen(prey);
+        NemesisPlayer body = arena.nemesis(arena.at(5, 4.0, 12), EQUIPPED);
+        waitForHit(helper, arena, prey, body, "climbs from", name, 800);
+    }
+
+    /** Somebody sits in a cellar with walls of bedrock, and the floor lies on its ceiling. */
+    private static void digs(GameTestHelper helper, String name, Floor floor) {
+        Arena arena = Arena.enter(helper);
+        NemesisConfig.MIN_RETURN.set(600);
+        arena.fill(Blocks.BEDROCK, 3, 2, 5, 20, 5, 19);
+        arena.fill(Blocks.AIR, 4, 2, 6, 19, 4, 18);
+        arena.fill(Blocks.STONE, 4, 5, 6, 19, 5, 18);
+        lay(arena, floor, 4, 4, 6, 19, 18);
+        ServerPlayer prey = arena.player(12, 12, GameType.SURVIVAL);
+        Arena.toughen(prey);
+        NemesisPlayer body = arena.nemesis(arena.at(7.5, 8.0, 12.5), EQUIPPED);
+        waitForHit(helper, arena, prey, body, "digs through", name, 800);
+    }
+
+    /** A house with two storeys, carpets and some furniture. Somebody is upstairs at the other end. */
+    private static void house(GameTestHelper helper, String way, boolean follows) {
+        Arena arena = Arena.enter(helper);
+        NemesisConfig.MIN_RETURN.set(600);
+        arena.fill(Blocks.STONE_BRICKS, 9, 2, 5, 21, 9, 19);
+        arena.fill(Blocks.AIR, 10, 2, 6, 20, 4, 18);
+        arena.fill(Blocks.AIR, 10, 6, 6, 20, 8, 18);
+        arena.fill(Blocks.RED_CARPET, 10, 2, 8, 20, 2, 18);
+        arena.fill(Blocks.BLUE_CARPET, 10, 6, 8, 20, 6, 18);
+        BlockState door = Blocks.OAK_DOOR.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.EAST);
+        arena.fill(Blocks.AIR, 9, 2, 12, 10, 3, 12);
+        set(arena, 9, 2, 12, door);
+        set(arena, 9, 3, 12, door.setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER));
+        set(arena, 14, 2, 14, Blocks.CRAFTING_TABLE.defaultBlockState());
+        set(arena, 15, 2, 14, Blocks.STONE_SLAB.defaultBlockState());
+        set(arena, 16, 6, 14, Blocks.CHEST.defaultBlockState());
+        set(arena, 15, 6, 13, Blocks.STONE_SLAB.defaultBlockState());
+        BlockState slab = Blocks.STONE_SLAB.defaultBlockState();
+        switch (way) {
+            case "stairs" -> {
+                arena.fill(Blocks.AIR, 11, 5, 7, 14, 5, 7);
+                for (int i = 0; i < 4; i++) {
+                    set(arena, 12 + i, 2 + i, 7, Blocks.OAK_STAIRS.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.EAST));
+                }
+            }
+            case "slab_steps" -> {
+                arena.fill(Blocks.AIR, 11, 5, 7, 17, 5, 7);
+                for (int i = 0; i < 8; i++) {
+                    set(arena, 11 + i, 2 + i / 2, 7, i % 2 == 0 ? slab : slab.setValue(BlockStateProperties.SLAB_TYPE, SlabType.DOUBLE));
+                }
+            }
+            default -> {
+                for (int y = 2; y <= 5; y++) {
+                    set(arena, 20, y, 12, Blocks.LADDER.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.WEST));
+                }
+                if (way.equals("ladder_and_trapdoor")) {
+                    set(arena, 20, 6, 12, Blocks.OAK_TRAPDOOR.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.WEST));
+                }
+            }
+        }
+        ServerPlayer other = arena.player(17, 17, follows ? GameType.CREATIVE : GameType.SURVIVAL);
+        arena.move(other, arena.at(17.5, 6.1, 17.5));
+        NemesisPlayer body = arena.nemesis(arena.at(4.5, 2.0, 12.5), EQUIPPED);
+        if (!follows) {
+            Arena.toughen(other);
+            waitForHit(helper, arena, other, body, "hunts in a house with", way, 800);
+            return;
+        }
+        NemesisConfig.GUARDS_CATCH_UP.set(false);
+        SquadTests.squads(arena).command(Group.ALL, Order.about(Duty.GUARD, other));
+        int[] clock = {0};
+        helper.onEachTick(() -> {
+            boolean there = body.distanceTo(other) < 5.0F && Math.abs(body.getY() - other.getY()) < 1.0;
+            if (++clock[0] >= 800 || there) {
+                NemesisConfig.GUARDS_CATCH_UP.set(true);
+                note("follows in a house with", way, there ? "after " + clock[0] : "NO, " + where(arena, body) + ", stuck for " + body.nemesisBrain().hunter().stuck());
+                helper.succeed();
+            }
+        });
     }
 
     private static String where(Arena arena, NemesisPlayer body) {
@@ -193,14 +314,7 @@ public final class FloorTests {
         prey.moveTo(arena.at(20, 4.0, 12));
         Arena.toughen(prey);
         NemesisPlayer body = arena.nemesis(arena.at(3, 4.0, 12), Duels.IRON);
-        int[] clock = {0};
-        helper.onEachTick(() -> {
-            clock[0]++;
-            if (prey.getHealth() < 995.0F || clock[0] >= 600) {
-                note("hunts on", name, clock[0] >= 600 ? "NO, " + where(arena, body) : "after " + clock[0]);
-                helper.succeed();
-            }
-        });
+        waitForHit(helper, arena, prey, body, "hunts on", name, 600);
     }
 
     private static void fights(GameTestHelper helper, String name, Floor floor) {

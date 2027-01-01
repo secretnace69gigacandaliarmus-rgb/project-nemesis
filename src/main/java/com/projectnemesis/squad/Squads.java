@@ -41,6 +41,7 @@ public final class Squads {
     private final Rivals rivals;
     private final List<Squad> squads = new ArrayList<>();
     private final Treasures treasures;
+    private final Captain captain;
     /** For everybody without a team and without an order of his own. */
     private Order standing = Order.HUNT;
     private Loadout loadout = Loadout.OWN;
@@ -60,6 +61,7 @@ public final class Squads {
         this.server = server;
         this.rivals = rivals;
         this.treasures = new Treasures(server, this);
+        this.captain = new Captain(this);
     }
 
     public static Squads get(MinecraftServer server) {
@@ -76,6 +78,11 @@ public final class Squads {
 
     public Treasures treasures() {
         return this.treasures;
+    }
+
+    /** Hands out the work in games and orders that are about treasures. */
+    public Captain captain() {
+        return this.captain;
     }
 
     public void changed() {
@@ -447,9 +454,29 @@ public final class Squads {
             return false;
         }
         if (a.squad() == b.squad()) {
-            return a.squad() != 0 || ofA.duty() != Duty.BATTLE && ofB.duty() != Duty.BATTLE;
+            return a.squad() != 0 || ofA.duty() != Duty.BATTLE && ofB.duty() != Duty.BATTLE && !quarrel(ofA, ofB) && !quarrel(ofB, ofA);
         }
         return ofA.sameGoal(ofB);
+    }
+
+    /** One watches over what the other one wants to have. */
+    private static boolean quarrel(Order guard, Order thief) {
+        return guard.duty() == Duty.PROTECT && (thief.duty() == Duty.STEAL || thief.duty() == Duty.TREASURES)
+                && (guard.target() == null || thief.target() == null || guard.target().equals(thief.target()));
+    }
+
+    /**
+     * Whether somebody who is no friend is on another side as soon as it is about treasures: in a game everybody from another
+     * team, otherwise whoever has such an order as well, and players from other teams.
+     */
+    public boolean opposes(NemesisPlayer me, ServerPlayer other) {
+        if (this.match != null && this.match.takesPart(me.rival())) {
+            return this.match.plays(other.getUUID());
+        }
+        if (other instanceof NemesisPlayer nemesis) {
+            return this.orderOf(nemesis.rival()).duty().aboutTreasure();
+        }
+        return me.rival().squad() != 0 && this.ofPlayer(other.getUUID()) != null;
     }
 
     /** A bodyguard has no friends among those who go after the one he guards, not even in his own team. */

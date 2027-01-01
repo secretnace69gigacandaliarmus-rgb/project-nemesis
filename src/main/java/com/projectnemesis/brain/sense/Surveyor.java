@@ -24,6 +24,11 @@ import net.minecraft.world.phys.Vec3;
 public final class Surveyor {
     private static final double DIAGONAL = Math.sqrt(0.5);
     private static final int DEEP = 4;
+    /** Up to this height something in a block is stepped on, like a slab. Whoever stands on something higher is in the block above. */
+    public static final double EDGE = 0.39;
+    /** As high as a player can jump, with a little reserve. */
+    private static final double JUMP = 1.22;
+    private static final double BODY = 1.79;
 
     private final Level level;
     private final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
@@ -51,6 +56,10 @@ public final class Surveyor {
         BlockState state = this.block(x, y, z);
         if (state.isAir()) {
             return 0.0;
+        }
+        if (state.is(Blocks.COBWEB)) {
+            // He would hang in it for a long time
+            return 1.5;
         }
         var shape = state.getCollisionShape(this.level, this.cursor.set(x, y, z));
         return shape.isEmpty() ? 0.0 : shape.max(net.minecraft.core.Direction.Axis.Y);
@@ -84,10 +93,72 @@ public final class Surveyor {
         out.foeDrop = result[1];
     }
 
+    /** What he finds out while he walks on in his mind, one column after the other. */
+    private static final class Probe {
+        /** Height of his feet. */
+        private double feet;
+        private boolean wall;
+        private boolean harm;
+        private boolean deep;
+        private boolean wet;
+
+        private Probe(double feet) {
+            this.feet = feet;
+        }
+    }
+
+    /**
+     * Goes one column further in his mind. He walks up a slab, jumps onto a block, also with a carpet on it, but not onto a block
+     * with a slab on it, and he falls down where the ground is lower.
+     */
+    private void enter(int x, int z, Probe p) {
+        p.wall = p.harm = p.deep = p.wet = false;
+        int cell = Mth.floor(p.feet + EDGE);
+        double low = this.solid(x, cell, z);
+        double high = this.solid(x, cell + 1, z);
+        double top = high > 0.0 ? cell + 1 + high : cell + low;
+        boolean up = (low > 0.0 || high > 0.0) && top > p.feet + 0.01;
+        double feet = up ? top : p.feet;
+        for (int y = Mth.floor(feet + 0.01); y <= Mth.floor(feet + BODY) && !p.wall; y++) {
+            double height = this.solid(x, y, z);
+            p.wall = height > 0.0 && y + height > feet + 0.01;
+        }
+        p.wall |= up && (top - p.feet > JUMP || low == 0.0);
+        if (p.wall) {
+            return;
+        }
+        if (up) {
+            p.feet = top;
+            p.harm = hurts(this.block(x, Mth.floor(top - 0.01), z)) || hurts(this.block(x, Mth.floor(top + 0.01), z));
+            return;
+        }
+        for (int fall = 0; ; fall++, cell--) {
+            BlockState here = this.block(x, cell, z);
+            p.harm = hurts(here);
+            p.wet = here.getFluidState().is(FluidTags.WATER);
+            if (p.harm || p.wet) {
+                p.feet = cell;
+                return;
+            }
+            double inside = this.solid(x, cell, z);
+            double below = inside > 0.0 ? 0.0 : this.solid(x, cell - 1, z);
+            if (inside > 0.0 || below > 0.0) {
+                p.feet = inside > 0.0 ? cell + inside : cell - 1 + below;
+                p.harm = inside <= 0.0 && hurts(this.block(x, cell - 1, z));
+                return;
+            }
+            if (fall >= DEEP) {
+                p.feet = cell;
+                p.deep = true;
+                return;
+            }
+        }
+    }
+
     /** Walks along a line in his mind until something stops him. */
     private void walk(double x, double y, double z, boolean swims, double dx, double dz, float[] out) {
         out[0] = out[1] = out[2] = Surroundings.VIEW;
-        int level = Mth.floor(y + 0.2);
+        Probe probe = new Probe(y);
         int lastX = Integer.MAX_VALUE;
         int lastZ = Integer.MAX_VALUE;
         for (double s = 0.5; s <= Surroundings.VIEW; s += 0.5) {
@@ -99,40 +170,26 @@ public final class Surveyor {
             lastX = bx;
             lastZ = bz;
             float at = (float) (s - 0.25);
-            if (this.solid(bx, level, bz) > 0.6 || this.solid(bx, level + 1, bz) > 0.0) {
-                // One block up is possible with a jump
-                if (this.solid(bx, level, bz) <= 1.01 && this.solid(bx, level + 1, bz) <= 0.6 && this.solid(bx, level + 2, bz) == 0.0
-                        && this.solid(bx, level, bz) > 0.0) {
-                    level++;
-                } else {
-                    out[0] = at;
-                    return;
-                }
+            this.enter(bx, bz, probe);
+            if (probe.wall) {
+                out[0] = at;
+                return;
             }
-            if (hurts(this.block(bx, level, bz))) {
+            if (probe.harm || probe.deep) {
                 out[1] = at;
                 return;
             }
-            boolean wet = this.block(bx, level, bz).getFluidState().is(FluidTags.WATER);
-            int fall = 0;
-            while (!wet && fall < DEEP && this.solid(bx, level - 1, bz) == 0.0 && this.solid(bx, level, bz) == 0.0) {
-                BlockState below = this.block(bx, level - 1, bz);
-                if (hurts(below)) {
-                    out[1] = at;
-                    return;
-                }
-                wet = below.getFluidState().is(FluidTags.WATER);
-                level--;
-                fall++;
-            }
-            if (fall >= DEEP && !wet || hurts(this.block(bx, level - 1, bz))) {
-                out[1] = at;
-                return;
-            }
-            if (wet != swims && out[2] == Surroundings.VIEW) {
+            if (probe.wet != swims && out[2] == Surroundings.VIEW) {
                 out[2] = at;
             }
         }
+    }
+
+    /** The ground below somebody, also if he is jumping at the moment. */
+    private Probe under(Vec3 place) {
+        Probe probe = new Probe(place.y);
+        this.enter(Mth.floor(place.x), Mth.floor(place.z), probe);
+        return probe.wall || probe.deep ? new Probe(place.y) : probe;
     }
 
     /**
@@ -144,11 +201,11 @@ public final class Surveyor {
         double dz = other.getZ() - me.getZ();
         double distance = Math.sqrt(dx * dx + dz * dz);
         double end = distance - (me.getBbWidth() + other.getBbWidth()) * 0.5 - 0.6;
-        Line line = new Line(Mth.floor(me.getY() + 0.2));
-        if (this.follow(line, me.position(), dx / distance, dz / distance, end) < end) {
+        Probe probe = this.under(me.position());
+        if (this.follow(probe, me.position(), dx / distance, dz / distance, end) < end) {
             return false;
         }
-        double up = other.getY() - line.height;
+        double up = other.getY() - probe.feet;
         return up < 2.3 && up > -3.5;
     }
 
@@ -157,20 +214,11 @@ public final class Surveyor {
         double dx = to.x - from.x;
         double dz = to.z - from.z;
         double distance = Math.sqrt(dx * dx + dz * dz);
-        return distance < 0.5 ? distance : this.follow(new Line(Mth.floor(from.y + 0.2)), from, dx / distance, dz / distance, distance);
-    }
-
-    /** Height of the feet while walking along a straight line. */
-    private static final class Line {
-        private int height;
-
-        private Line(int height) {
-            this.height = height;
-        }
+        return distance < 0.5 ? distance : this.follow(this.under(from), from, dx / distance, dz / distance, distance);
     }
 
     /** Walks along a line in his mind, up and down single steps. Returns how far he gets. */
-    private double follow(Line line, Vec3 from, double x, double z, double end) {
+    private double follow(Probe probe, Vec3 from, double x, double z, double end) {
         int lastX = Integer.MAX_VALUE;
         int lastZ = Integer.MAX_VALUE;
         for (double s = 0.5; s <= end; s += 0.5) {
@@ -181,22 +229,9 @@ public final class Surveyor {
             }
             lastX = bx;
             lastZ = bz;
-            double feet = this.solid(bx, line.height, bz);
-            if (feet > 0.6 || this.solid(bx, line.height + 1, bz) > 0.0) {
-                if (feet <= 0.0 || feet > 1.01 || this.solid(bx, line.height + 1, bz) > 0.6 || this.solid(bx, line.height + 2, bz) > 0.0) {
-                    return s - 0.5;
-                }
-                line.height++;
-            }
-            int fall = 0;
-            while (this.solid(bx, line.height - 1, bz) == 0.0 && this.solid(bx, line.height, bz) == 0.0 && !hurts(this.block(bx, line.height, bz))
-                    && !this.block(bx, line.height, bz).getFluidState().is(FluidTags.WATER)) {
-                line.height--;
-                if (++fall > 3) {
-                    return s - 0.5;
-                }
-            }
-            if (hurts(this.block(bx, line.height, bz)) || hurts(this.block(bx, line.height - 1, bz))) {
+            double before = probe.feet;
+            this.enter(bx, bz, probe);
+            if (probe.wall || probe.harm || probe.deep || !probe.wet && before - probe.feet > 3.1) {
                 return s - 0.5;
             }
         }
@@ -260,16 +295,9 @@ public final class Surveyor {
 
     /** Where he would stand at this place, one block up or a few down. */
     private double feet(double x, double y, double z) {
-        int bx = Mth.floor(x);
-        int bz = Mth.floor(z);
-        int level = Mth.floor(y + 0.2);
-        if (this.solid(bx, level, bz) > 0.0) {
-            return level + 1;
-        }
-        for (int i = 0; i < 3 && this.solid(bx, level - 1, bz) == 0.0; i++) {
-            level--;
-        }
-        return level;
+        Probe probe = new Probe(y);
+        this.enter(Mth.floor(x), Mth.floor(z), probe);
+        return probe.feet;
     }
 
     /** The projectile that will reach him first. His own do not count, and neither do arrows that are stuck in the ground. */

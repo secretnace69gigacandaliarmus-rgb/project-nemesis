@@ -2,9 +2,11 @@ package com.projectnemesis.squad;
 
 import com.projectnemesis.body.NemesisPlayer;
 import com.projectnemesis.hunt.Hunter;
+import com.projectnemesis.hunt.Spots;
 import com.projectnemesis.rival.Rival;
 import com.projectnemesis.rival.Rivals;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -27,6 +29,7 @@ import net.minecraft.world.phys.Vec3;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -221,6 +224,7 @@ public final class Match {
 
     /** Everybody healthy, with fresh gear and at his place. */
     void begin() {
+        Map<Integer, List<BlockPos>> starts = new HashMap<>();
         for (NemesisPlayer body : this.squads.rivals().bodies()) {
             Fighter fighter = this.fighters.get(body.rival().id());
             if (fighter == null || body.isDeadOrDying()) {
@@ -236,36 +240,23 @@ public final class Match {
             this.squads.rivals().equip(body);
             ServerLevel level = squad == null || squad.base() == null ? null : this.server.getLevel(squad.base().dimension());
             if (level != null) {
-                Vec3 place = around(level, squad.base(), this.indexOf(fighter));
+                level.getChunkAt(squad.base().pos());
+                // Next to each other, not all in one block, and nobody in a wall or outside of the house
+                List<BlockPos> spots = starts.computeIfAbsent(squad.id(), id -> Spots.ring(level, squad.base().pos(), 0.0, 4.5, 12));
+                Vec3 place = spots.isEmpty() ? Vec3.atBottomCenterOf(squad.base().pos()) : Spots.footing(level, spots.get(this.indexOf(fighter) % spots.size()));
                 body.teleportTo(level, place.x, place.y, place.z, body.getYRot(), 0.0F);
             }
             fighter.start = GlobalPos.of(body.level().dimension(), Hunter.cell(body));
         }
         this.assign();
         for (ServerPlayer player : this.server.getPlayerList().getPlayers()) {
+            Fighter fighter = this.fighters.get(player.getUUID());
+            if (fighter != null && fighter.start == null) {
+                fighter.start = GlobalPos.of(player.level().dimension(), Hunter.cell(player));
+            }
             this.show(player);
         }
         this.announce(Component.translatable(this.rules.mode().key()).withStyle(ChatFormatting.GOLD), Component.translatable(this.rules.mode().key() + ".goal"), SoundEvents.NOTE_BLOCK_PLING.value());
-    }
-
-    /** Places next to each other instead of all in one block. */
-    private static Vec3 around(ServerLevel level, GlobalPos center, int index) {
-        if (index == 0) {
-            return Vec3.atBottomCenterOf(center.pos());
-        }
-        double angle = index * 2.4;
-        double away = 1.0 + index * 0.35;
-        var spot = net.minecraft.core.BlockPos.containing(center.pos().getX() + 0.5 + Math.cos(angle) * away, center.pos().getY(), center.pos().getZ() + 0.5 + Math.sin(angle) * away);
-        for (int up = 0; up < 4; up++) {
-            for (int side = -1; side <= 1; side += 2) {
-                var pos = spot.above(up * side);
-                if (level.getBlockState(pos).getCollisionShape(level, pos).isEmpty() && level.getBlockState(pos.above()).getCollisionShape(level, pos.above()).isEmpty()
-                        && !level.getBlockState(pos.below()).getCollisionShape(level, pos.below()).isEmpty()) {
-                    return Vec3.atBottomCenterOf(pos);
-                }
-            }
-        }
-        return Vec3.atBottomCenterOf(center.pos());
     }
 
     private int indexOf(Fighter fighter) {
@@ -315,6 +306,13 @@ public final class Match {
         return fighter == null ? null : fighter.order;
     }
 
+    /** Where somebody was when the game began, null if he does not take part. */
+    @Nullable
+    GlobalPos startOf(UUID id) {
+        Fighter fighter = this.fighters.get(id);
+        return fighter == null ? null : fighter.start;
+    }
+
     private void assign() {
         for (Fighter fighter : this.fighters.values()) {
             fighter.order = !this.started() || this.ending >= 0 ? Order.of(Duty.REST).at(fighter.start) : switch (this.rules.mode()) {
@@ -325,18 +323,12 @@ public final class Match {
         }
     }
 
+    /** Teams that have something to lose and something to win do both. Who does what at the moment is up to their {@link Captain}. */
     private Order treasureOrder(Fighter fighter) {
         List<Treasure> all = this.squads.treasures().all();
-        Treasure ours = all.stream().filter(treasure -> treasure.squad() == fighter.squad).findFirst().orElse(null);
-        Treasure theirs = all.stream().filter(treasure -> treasure.squad() != fighter.squad && treasure.squad() != 0).findFirst()
-                .orElse(all.stream().filter(treasure -> treasure.squad() == 0 && this.guards() != fighter.squad).findFirst().orElse(null));
-        if (ours == null && theirs == null) {
-            // Nobody has chosen the guards, so the first team does it
-            return all.isEmpty() ? Order.of(Duty.BATTLE) : Order.about(Duty.PROTECT, all.get(0).id(), all.get(0).name().getString());
-        }
-        boolean guard = ours != null && (theirs == null || this.indexOf(fighter) % 2 == 1);
-        Treasure treasure = guard ? ours : theirs;
-        return Order.about(guard ? Duty.PROTECT : Duty.STEAL, treasure.id(), treasure.name().getString());
+        boolean ours = all.stream().anyMatch(treasure -> treasure.squad() == fighter.squad || this.watchesOver(fighter.squad, treasure));
+        boolean theirs = all.stream().anyMatch(treasure -> treasure.squad() != fighter.squad && !this.watchesOver(fighter.squad, treasure));
+        return Order.of(all.isEmpty() ? Duty.BATTLE : ours && theirs ? Duty.TREASURES : ours ? Duty.PROTECT : Duty.STEAL);
     }
 
     /** If the treasure belongs to nobody, the first team watches over it. */

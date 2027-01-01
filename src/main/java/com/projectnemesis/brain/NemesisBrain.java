@@ -378,6 +378,11 @@ public final class NemesisBrain {
             boolean ahead = dx * this.me.vx + dz * this.me.vz >= 0.0 || this.hunter.navigator().failures() > 0;
             // Somebody has found his hole and stands above him
             boolean above = this.mission.survivor().shelter() != null && up < 3.6;
+            if (this.mission.role() != null) {
+                // Nobody gets far with a treasure while somebody is stabbing him in the back
+                double far = this.fighting && o == this.target ? 6.5 : this.now - o.lastHitOnMe < 50 ? 5.0 : ahead ? 3.6 : 0.0;
+                return o.sees && flat < far && up < 3.2;
+            }
             return o.sees && ahead && flat < 2.3 && (up < 2.5 || above);
         }
         boolean armed = this.armed();

@@ -16,6 +16,8 @@ public enum Duty {
     PROTECT,
     /** Gets a treasure and brings it home. */
     STEAL,
+    /** Both at once: some of them stay with their own treasure, the others get the one of the other team. */
+    TREASURES,
     /** Stays alive, whatever comes. */
     SURVIVE,
     /** Takes it easy and only defends himself. */
@@ -34,8 +36,13 @@ public enum Duty {
         return HUNT;
     }
 
-    /** Whether it is about a treasure. */
+    /** Whether it is about treasures. Then a {@link Captain} hands out the work. */
     public boolean aboutTreasure() {
-        return this == PROTECT || this == STEAL;
+        return this == PROTECT || this == STEAL || this == TREASURES;
+    }
+
+    /** Whether one can choose whom or what it is about. */
+    public boolean hasTarget() {
+        return this == HUNT || this == ATTACK || this == GUARD || this == PROTECT || this == STEAL;
     }
 }

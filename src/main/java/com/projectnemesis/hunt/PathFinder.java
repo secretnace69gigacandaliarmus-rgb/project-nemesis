@@ -314,7 +314,7 @@ final class PathFinder {
                 }
                 int gap = t.at(tx, y - 1, tz);
                 boolean inVain = this.inVain(tx, tz) && this.overWater(tx, y, tz);
-                if (firm && used < this.blocks && (gap & (Terrain.SOLID | Terrain.UNLOADED)) == 0 && !inVain) {
+                if (firm && used < this.blocks && (gap & (Terrain.SOLID | Terrain.UNLOADED | Terrain.CLUTTER)) == 0 && !inVain) {
                     this.offer(tx, y, tz, here + body + BRIDGE, node, Path.Kind.BRIDGE, used + 1);
                 }
                 if (firm && body == 0.0) {
@@ -324,7 +324,7 @@ final class PathFinder {
         }
         // Up one block. Whoever hangs above the end of a ladder or a vine cannot jump.
         boolean jumps = firm || wet || (t.at(x, y, z) & (Terrain.CLIMB | Terrain.LOW)) != 0;
-        if (jumps && (feet & Terrain.FLOOR) != 0 && (feet & Terrain.HARMFUL) == 0) {
+        if (jumps && (feet & Terrain.FLOOR) != 0 && (feet & Terrain.HARMFUL) == 0 && (wet || t.jumpsTo(x, y, z, tx, y + 1, tz))) {
             double head = dives ? t.clearDiving(tx, y + 1, tz) + t.clearDiving(tx, y + 2, tz) + t.clearDiving(x, y + 2, z)
                     : t.clear(tx, y + 1, tz) + t.clear(tx, y + 2, tz) + t.clear(x, y + 2, z);
             if ((t.at(tx, y + 1, tz) & Terrain.RAISED) != 0) {
@@ -339,7 +339,7 @@ final class PathFinder {
     /** Floating on the surface he can build himself a place to stand on, if there is anything the first block can hold on to. */
     private void raft(int node, int x, int y, int z, int tx, int tz, int used) {
         Terrain t = this.terrain;
-        if ((t.at(tx, y, tz) & Terrain.WATER) == 0 || (t.at(tx, y + 1, tz) & Terrain.WATER) != 0
+        if ((t.at(tx, y, tz) & (Terrain.WATER | Terrain.CLUTTER)) != Terrain.WATER || (t.at(tx, y + 1, tz) & Terrain.WATER) != 0
                 || !t.free(tx, y + 1, tz) || !t.free(tx, y + 2, tz) || !t.free(x, y + 1, z) || !t.free(x, y + 2, z)) {
             return;
         }
@@ -400,7 +400,7 @@ final class PathFinder {
             if (!t.free(tx, y, tz) || !t.free(tx, y + 1, tz) || !t.free(tx, y + 2, tz)) {
                 return;
             }
-            if ((t.at(tx, y - 1, tz) & (Terrain.FLOOR | Terrain.HARMFUL)) == Terrain.FLOOR) {
+            if ((t.at(tx, y - 1, tz) & (Terrain.FLOOR | Terrain.HARMFUL)) == Terrain.FLOOR && t.feet(tx, y, tz) - t.feet(x, y, z) < 0.3) {
                 this.offer(tx, y, tz, this.cost[node] + 5.0 + 3.2 * d + risk, node, Path.Kind.LEAP, used);
                 return;
             }
@@ -412,13 +412,14 @@ final class PathFinder {
         double here = this.cost[node];
         boolean climbs = (t.at(x, y, z) & Terrain.CLIMB) != 0;
         if (climbs || wet) {
-            double head = t.clear(x, y + 2, z);
+            double head = t.clear(x, y + 2, z) + t.lift(x, y + 2, z);
             if (head < Terrain.IMPOSSIBLE && t.free(x, y + 1, z) && ((t.at(x, y + 1, z) & (Terrain.CLIMB | Terrain.WATER)) != 0 || climbs)) {
                 this.offer(x, y + 1, z, here + head + 6.0, node, climbs ? Path.Kind.CLIMB : Path.Kind.SWIM, used);
             }
         }
         if (firm && !wet && used < this.blocks) {
-            double head = t.clear(x, y + 2, z);
+            // A slab or a carpet has to go first, otherwise there is no room for the block under his feet
+            double head = t.clear(x, y + 2, z) + t.sweep(x, y, z) + t.lift(x, y + 2, z);
             if (head < Terrain.IMPOSSIBLE) {
                 this.offer(x, y + 1, z, here + head + PILLAR, node, Path.Kind.PILLAR, used + 1);
             }
@@ -429,14 +430,18 @@ final class PathFinder {
         Terrain t = this.terrain;
         double here = this.cost[node];
         int below = t.at(x, y - 1, z);
+        double lid = t.lift(x, y, z);
+        if (lid >= Terrain.IMPOSSIBLE) {
+            return;
+        }
         if ((below & (Terrain.CLIMB | Terrain.WATER)) != 0 && (below & (Terrain.SOLID | Terrain.HARMFUL)) == 0) {
-            this.offer(x, y - 1, z, here + 6.0, node, (below & Terrain.CLIMB) != 0 ? Path.Kind.CLIMB : Path.Kind.SWIM, used);
+            this.offer(x, y - 1, z, here + lid + 6.0, node, (below & Terrain.CLIMB) != 0 ? Path.Kind.CLIMB : Path.Kind.SWIM, used);
             return;
         }
         if ((below & Terrain.SOLID) == 0) {
             return;
         }
-        double dig = wet ? t.clearDiving(x, y - 1, z) : t.clear(x, y - 1, z);
+        double dig = lid + (wet ? t.clearDiving(x, y - 1, z) : t.clear(x, y - 1, z));
         if (dig >= Terrain.IMPOSSIBLE) {
             return;
         }

@@ -3,6 +3,7 @@ package com.projectnemesis.networking;
 import com.projectnemesis.body.NemesisPlayer;
 import com.projectnemesis.customization.CommanderItem;
 import com.projectnemesis.customization.GearMenu;
+import com.projectnemesis.hunt.Spots;
 import com.projectnemesis.rival.Rival;
 import com.projectnemesis.rival.Rivals;
 import com.projectnemesis.rival.StarterGear;
@@ -183,6 +184,9 @@ public record CommandPacket(Action action, CompoundTag data) {
         if (target == null) {
             return duty == Duty.ATTACK ? null : Order.of(duty);
         }
+        if (duty == Duty.TREASURES) {
+            return Order.of(duty);
+        }
         if (duty.aboutTreasure()) {
             Treasure treasure = squads.treasures().byId(target);
             return treasure == null ? null : Order.about(duty, target, treasure.name().getString());
@@ -195,7 +199,7 @@ public record CommandPacket(Action action, CompoundTag data) {
         Vec3 look = player.getLookAngle().multiply(1.0, 0.0, 1.0);
         Vec3 ahead = player.position().add(look.lengthSqr() < 1.0E-3 ? new Vec3(3.0, 0.0, 0.0) : look.normalize().scale(4.0));
         BlockPos spot = Rivals.placeNear(player.serverLevel(), BlockPos.containing(ahead), player.getRandom(), 2);
-        NemesisPlayer body = squads.rivals().summon(player.serverLevel(), Vec3.atBottomCenterOf(spot), player);
+        NemesisPlayer body = squads.rivals().summon(player.serverLevel(), Spots.footing(player.level(), spot), player);
         if (body == null) {
             tell(player, "message.projectnemesis.too_many", ChatFormatting.RED);
         } else if (squad != null) {
@@ -223,7 +227,7 @@ public record CommandPacket(Action action, CompoundTag data) {
         switch (this.action) {
             case CALL -> {
                 BlockPos spot = Rivals.placeNear(player.serverLevel(), player.blockPosition(), player.getRandom(), 3);
-                if (rivals.call(rival, player.serverLevel(), Vec3.atBottomCenterOf(spot)) == null) {
+                if (rivals.call(rival, player.serverLevel(), Spots.footing(player.level(), spot)) == null) {
                     tell(player, "message.projectnemesis.not_now", ChatFormatting.RED);
                 }
             }

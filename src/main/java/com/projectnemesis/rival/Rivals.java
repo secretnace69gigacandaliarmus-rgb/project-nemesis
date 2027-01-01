@@ -9,12 +9,14 @@ import com.projectnemesis.brain.plan.Personality;
 import com.projectnemesis.config.NemesisConfig;
 import com.projectnemesis.customization.Appearance;
 import com.projectnemesis.customization.StarterTemplate;
+import com.projectnemesis.hunt.Spots;
 import com.projectnemesis.networking.ModNetwork;
 import com.projectnemesis.squad.Duty;
 import com.projectnemesis.squad.Match;
 import com.projectnemesis.squad.Order;
 import com.projectnemesis.squad.Squad;
 import com.projectnemesis.squad.Squads;
+import com.projectnemesis.squad.Treasure;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.nbt.CompoundTag;
@@ -55,6 +57,8 @@ public final class Rivals extends SavedData {
     private static final int FALL_OVER_TICKS = 24;
     /** So long a dead one waits after a game, or if nobody is waiting for him. */
     private static final int SOON = 20 * 5;
+    /** Up to this distance a place has to be one somebody can walk to, for example in the same house. */
+    private static final int WALK_AWAY = 16;
 
     private final MinecraftServer server;
     private final List<Rival> rivals = new ArrayList<>();
@@ -418,7 +422,7 @@ public final class Rivals extends SavedData {
     private void enterNear(Rival rival, GlobalPos place, int distance) {
         ServerLevel level = this.server.getLevel(place.dimension());
         if (level != null) {
-            this.enter(rival, level, Vec3.atBottomCenterOf(placeNear(level, place.pos(), level.getRandom(), distance)));
+            this.enter(rival, level, Spots.footing(level, placeNear(level, place.pos(), level.getRandom(), distance)));
         }
     }
 
@@ -430,11 +434,16 @@ public final class Rivals extends SavedData {
             return GlobalPos.of(ward.level().dimension(), ward.blockPosition());
         }
         if (order.duty() == Duty.PROTECT && !this.squads.treasures().all().isEmpty()) {
-            var treasure = this.squads.treasures().byId(order.target());
+            Treasure treasure = this.squads.treasures().byId(order.target());
             return (treasure == null ? this.squads.treasures().all().get(0) : treasure).home();
         }
         Squad squad = this.squads.of(rival);
-        return squad != null && squad.base() != null ? squad.base() : order.place() != null ? order.place() : rival.diedWhere;
+        if (squad != null && squad.base() != null) {
+            return squad.base();
+        }
+        GlobalPos own = squad == null || !order.duty().aboutTreasure() ? null : this.squads.treasures().all().stream()
+                .filter(treasure -> treasure.squad() == squad.id()).map(Treasure::home).findFirst().orElse(null);
+        return own != null ? own : order.place() != null ? order.place() : rival.diedWhere;
     }
 
     private void maybeAppear(List<ServerPlayer> players) {
@@ -444,12 +453,18 @@ public final class Rivals extends SavedData {
         ServerPlayer first = players.get(this.server.overworld().getRandom().nextInt(players.size()));
         if (!first.isSpectator()) {
             ServerLevel level = first.serverLevel();
-            this.summon(level, Vec3.atBottomCenterOf(placeNear(level, first.blockPosition(), level.getRandom(), NemesisConfig.RETURN_DISTANCE.get())), first);
+            this.summon(level, Spots.footing(level, placeNear(level, first.blockPosition(), level.getRandom(), NemesisConfig.RETURN_DISTANCE.get())), first);
         }
     }
 
     /** A place to stand at about this distance, if possible in land that is loaded already. */
     public static BlockPos placeNear(ServerLevel level, BlockPos center, RandomSource random, int distance) {
+        if (distance <= WALK_AWAY && level.isLoaded(center)) {
+            BlockPos spot = Spots.near(level, center, distance, random);
+            if (spot != null) {
+                return spot;
+            }
+        }
         BlockPos fallback = center;
         for (int i = 0; i < 40; i++) {
             double angle = random.nextDouble() * Math.PI * 2.0;

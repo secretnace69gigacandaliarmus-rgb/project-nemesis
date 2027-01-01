@@ -417,13 +417,30 @@ final class PathFinder {
                 this.offer(x, y + 1, z, here + head + 6.0, node, climbs ? Path.Kind.CLIMB : Path.Kind.SWIM, used);
             }
         }
-        if (firm && !wet && used < this.blocks) {
+        if (firm && !wet && used < this.blocks && this.canBuildUp(x, y, z)) {
             // A slab or a carpet has to go first, otherwise there is no room for the block under his feet
-            double head = t.clear(x, y + 2, z) + t.sweep(x, y, z) + t.lift(x, y + 2, z);
+            double head = t.clear(x, y + 2, z) + (this.parent[node] < 0 ? t.clear(x, y, z) : 0.0) + t.sweep(x, y, z) + t.lift(x, y + 2, z);
             if (head < Terrain.IMPOSSIBLE) {
                 this.offer(x, y + 1, z, here + head + PILLAR, node, Path.Kind.PILLAR, used + 1);
             }
         }
+    }
+
+    /** From honey or deep snow nobody jumps high enough, and nobody needs a tower that is higher than his goal and everything around it. */
+    private boolean canBuildUp(int x, int y, int z) {
+        Terrain t = this.terrain;
+        if (t.feet(x, y, z) < -0.2 || (t.at(x, y - 1, z) & Terrain.STICKY) != 0) {
+            return false;
+        }
+        if (y <= this.goal.getY()) {
+            return true;
+        }
+        for (int[] side : SIDES) {
+            if (!t.free(x + side[0], y, z + side[1]) || !t.free(x + side[0], y + 1, z + side[1])) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void downwards(int node, int x, int y, int z, boolean wet, int used) {
@@ -436,6 +453,11 @@ final class PathFinder {
         }
         if ((below & (Terrain.CLIMB | Terrain.WATER)) != 0 && (below & (Terrain.SOLID | Terrain.HARMFUL)) == 0) {
             this.offer(x, y - 1, z, here + lid + 6.0, node, (below & Terrain.CLIMB) != 0 ? Path.Kind.CLIMB : Path.Kind.SWIM, used);
+            return;
+        }
+        if (lid > 0.0 && (below & Terrain.LOW) != 0) {
+            // A carpet on a slab
+            this.offer(x, y - 1, z, here + lid + 3.0, node, Path.Kind.DIG_DOWN, used);
             return;
         }
         if ((below & Terrain.SOLID) == 0) {

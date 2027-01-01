@@ -43,8 +43,9 @@ import java.util.UUID;
  */
 public final class Match {
     private static final int COUNTDOWN = 20 * 5;
-    /** So long the dead ones wait. */
+    /** So long the dead ones wait. If it is about treasures a little longer, otherwise nobody would ever get past the guards. */
     private static final int COMES_BACK_AFTER = 20 * 6;
+    private static final int BACK_TO_TREASURE_AFTER = 20 * 11;
     private static final int LAST_WORDS = 20 * 6;
     /** Players this close take part in a survival game. */
     private static final double NEARBY = 64.0;
@@ -415,7 +416,7 @@ public final class Match {
     /** Whether a dead one may return now. */
     public boolean mayReturn(Rival rival, long gone) {
         Fighter fighter = this.fighters.get(rival.id());
-        return fighter == null || !fighter.out && gone >= COMES_BACK_AFTER;
+        return fighter == null || !fighter.out && gone >= (this.rules.mode() == Mode.TREASURE ? BACK_TO_TREASURE_AFTER : COMES_BACK_AFTER);
     }
 
     /** Where he comes back: at the base of his team, or where he has started. */

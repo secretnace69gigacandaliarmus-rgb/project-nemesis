@@ -2,6 +2,7 @@ package com.projectnemesis.squad;
 
 import com.projectnemesis.body.NemesisPlayer;
 import com.projectnemesis.hunt.Spots;
+import com.projectnemesis.rival.Rival;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.server.level.ServerLevel;
@@ -32,6 +33,8 @@ public final class Captain {
     /** A known ring of places is good for this long, unless the center moves. */
     private static final int RING_LASTS = 200;
     private static final int RING_AGAIN = 10;
+    /** So long a team attacks from the same side. */
+    private static final int LANE_LASTS = 20 * 40;
 
     public enum Role {
         /** Stays with their own treasure and sends everybody else away. */
@@ -55,8 +58,13 @@ public final class Captain {
      *
      * @param index his number among those with the same task
      * @param of    how many of them there are
+     * @param way   for an attack from the side: a place they go to first, otherwise null
      */
-    public record Task(Role role, Treasure treasure, int index, int of) {
+    public record Task(Role role, Treasure treasure, int index, int of, @Nullable Vec3 way) {
+    }
+
+    /** From which side a team attacks at the moment: -1 and 1 are the sides, 0 is straight ahead. */
+    private record Lane(int side, int until) {
     }
 
     /** Places around something, see {@link Spots#ring}. */
@@ -67,6 +75,7 @@ public final class Captain {
     private Map<UUID, Task> tasks = Map.of();
     private int thoughtAt = -1000;
     private final Map<UUID, Ring> rings = new HashMap<>();
+    private final Map<Integer, Lane> lanes = new HashMap<>();
 
     Captain(Squads squads) {
         this.squads = squads;
@@ -187,8 +196,9 @@ public final class Captain {
                 Task has = this.next.get(member.getUUID());
                 return who.contains(member) || has != null && has.role() == role && has.treasure() == treasure;
             }).sorted(Comparator.comparing(NemesisPlayer::getUUID)).toList();
+            Vec3 way = role == Role.ATTACK ? this.way(treasure) : null;
             for (int i = 0; i < sorted.size(); i++) {
-                this.next.put(sorted.get(i).getUUID(), new Task(role, treasure, i, sorted.size()));
+                this.next.put(sorted.get(i).getUUID(), new Task(role, treasure, i, sorted.size(), way));
             }
             this.free.removeAll(sorted);
         }
@@ -281,7 +291,8 @@ public final class Captain {
             List<NemesisPlayer> both = this.free.stream().filter(member -> Captain.this.duty(member) == Duty.TREASURES).toList();
             List<Treasure> there = theirs.stream().filter(treasure -> treasure.state() == Treasure.State.HOME).toList();
             long total = this.members.stream().filter(member -> Captain.this.duty(member) == Duty.TREASURES).count();
-            int wanted = there.isEmpty() ? both.size() : total <= 1 ? 0 : (int) Math.max(1, Math.round(total * HOME_SHARE));
+            // While some of the others are dead, more of them can go
+            int wanted = there.isEmpty() ? both.size() : total <= 1 ? 0 : (int) Math.round(total * HOME_SHARE * this.strengthOfOthers() + 0.1);
             Treasure first = ours.get(0);
             ServerLevel level = this.treasures.level(first);
             Vec3 place = this.place(first);
@@ -297,6 +308,46 @@ public final class Captain {
                 return where == null || goal == null || away(member, where, goal) > away(member, level, place) * 1.15;
             })).sorted(Comparator.comparingDouble(member -> away(member, level, place))).limit(Math.max(0, intruders)).forEach(guards::add);
             return guards;
+        }
+
+        /** How many of those on other sides are alive at the moment, from 0 to 1. */
+        private double strengthOfOthers() {
+            int all = 0;
+            int alive = 0;
+            for (Rival other : Captain.this.squads.rivals().all()) {
+                if (other.squad() != this.squad && other.squad() != 0 && other.state() != Rival.State.DISMISSED) {
+                    NemesisPlayer body = Captain.this.squads.rivals().body(other);
+                    all++;
+                    alive += body != null && body.isAlive() ? 1 : 0;
+                }
+            }
+            return all == 0 ? 1.0 : alive / (double) all;
+        }
+
+        /** Not always straight through the middle, where everybody expects them. */
+        @Nullable
+        private Vec3 way(Treasure target) {
+            int now = Captain.this.squads.server().getTickCount();
+            Lane lane = Captain.this.lanes.get(this.squad);
+            if (lane == null || now >= lane.until || lane.until - now > LANE_LASTS * 2) {
+                lane = new Lane(this.members.get(0).getRandom().nextInt(3) - 1, now + LANE_LASTS);
+                Captain.this.lanes.put(this.squad, lane);
+            }
+            GlobalPos home = this.home();
+            if (lane.side == 0 || home == null || home.dimension() != target.home().dimension()) {
+                return null;
+            }
+            Vec3 from = Vec3.atCenterOf(home.pos());
+            Vec3 way = Vec3.atCenterOf(target.home().pos()).subtract(from);
+            double length = way.horizontalDistance();
+            return length < 36.0 ? null : from.add(way.scale(0.5)).add(new Vec3(-way.z, 0.0, way.x).scale(lane.side * Math.min(24.0, length * 0.4) / length));
+        }
+
+        @Nullable
+        private GlobalPos home() {
+            Squad mine = Captain.this.squads.byId(this.squad);
+            return mine == null ? null : mine.base() != null ? mine.base() : this.treasures.all().stream().filter(treasure -> treasure.squad() == this.squad)
+                    .map(Treasure::home).findFirst().orElse(null);
         }
 
         private long intruders(Treasure treasure) {

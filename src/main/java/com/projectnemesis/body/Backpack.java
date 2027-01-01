@@ -32,6 +32,7 @@ import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -438,7 +439,8 @@ public final class Backpack {
         double bestSpeed = digSpeed(ItemStack.EMPTY, state);
         for (int slot = 0; slot < CARRIED; slot++) {
             ItemStack stack = inventory.getItem(slot);
-            if (stack.isEmpty() || slot == this.sword) {
+            // The sword is too good for digging, but nothing else cuts a cobweb as fast
+            if (stack.isEmpty() || slot == this.sword && !state.is(Blocks.COBWEB)) {
                 continue;
             }
             double speed = digSpeed(stack, state);

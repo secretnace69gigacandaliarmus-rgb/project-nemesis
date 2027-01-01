@@ -457,6 +457,10 @@ public final class Mission {
             this.post = new Post(level, Hunter.cell(this.body), 3.0, false, Hunter.Activity.GATHERING, center);
             return;
         }
+        if (task.way() != null && away < 1.0E5 && this.goesAround(task.way(), center, away)) {
+            this.post = new Post(level, Hunter.surface(level, BlockPos.containing(task.way())), 5.0, true, Hunter.Activity.STEALING, null);
+            return;
+        }
         List<LivingEntity> guards = this.around(center, level, INTRUDER, old);
         boolean first = this.closestTo(center, level, team) == this.body;
         // Whoever is not busy with one of the others has time for him
@@ -466,6 +470,13 @@ public final class Mission {
         this.runs = this.takes && !idle && away < ASSAULT;
         this.prey = this.runs || guards.isEmpty() ? null : this.closest(old, guards, CHASE);
         this.post = new Post(level, this.treasure.home().pos(), this.takes ? 2.0 : 4.0, true, Hunter.Activity.STEALING, center);
+    }
+
+    /** Whether he still has to go to this place at the side, because it is closer to the goal than he is and he has not been there yet. */
+    private boolean goesAround(Vec3 way, Vec3 goal, double away) {
+        double left = Math.sqrt(way.distanceToSqr(goal));
+        return away > left + 2.0 && this.body.nemesisBrain().hunter().navigator().failures() < 3
+                && way.subtract(this.body.position()).horizontalDistance() > 6.0;
     }
 
     /** At least half of the others who go there with him are far behind. He only waits for a while. */

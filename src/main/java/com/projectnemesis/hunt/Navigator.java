@@ -155,6 +155,11 @@ public final class Navigator {
         if (this.catchBreath()) {
             return true;
         }
+        if (this.cutFree()) {
+            this.plannedAt = Math.min(this.plannedAt, this.player.tickCount - 8);
+            this.sinceProgress = 0;
+            return true;
+        }
         this.patience.watch(Hunter.cell(this.player), goal, 1);
         this.plan(goal, radius);
         if (this.doorPause > 0) {
@@ -403,7 +408,8 @@ public final class Navigator {
         double dx = this.player.getX() - center.x;
         double dz = this.player.getZ() - center.z;
         double dy = this.player.getY() - step.pos().getY();
-        return dx * dx + dz * dz < tolerance * tolerance && dy > -0.6 && dy < (this.player.isInWater() ? 1.3 : 0.75);
+        // On a slab he is half a block higher than the floor, but that is not the same as the block he wanted to build there
+        return dx * dx + dz * dz < tolerance * tolerance && dy > (built ? -0.2 : -0.6) && dy < (this.player.isInWater() ? 1.3 : 0.75);
     }
 
     private void follow(boolean hurry, boolean sneak) {
@@ -790,10 +796,29 @@ public final class Navigator {
         return !shape.isEmpty() && shape.max(Direction.Axis.Y) <= 0.6;
     }
 
-    /** Whether there is something that leaves no room for a new block. */
+    /** Whether there is something that leaves no room for a new block, and is no such block itself. */
     private boolean cluttered(BlockPos pos) {
-        BlockState state = this.player.level().getBlockState(pos);
-        return !state.canBeReplaced() && (this.low(pos) || state.getCollisionShape(this.player.level(), pos).isEmpty());
+        Level level = this.player.level();
+        BlockState state = level.getBlockState(pos);
+        return this.low(pos) || !state.canBeReplaced() && !state.isFaceSturdy(level, pos, Direction.UP);
+    }
+
+    /**
+     * Cuts the cobweb he hangs in, or shovels away the powder snow around him. Nobody gets anywhere before that.
+     *
+     * @return true while he is busy with it
+     */
+    public boolean cutFree() {
+        BlockPos feet = this.player.blockPosition();
+        for (BlockPos pos : new BlockPos[]{feet.above(), feet}) {
+            BlockState state = this.player.level().getBlockState(pos);
+            if (state.is(Blocks.COBWEB) || state.is(Blocks.POWDER_SNOW) && NemesisConfig.DIGGING.get()) {
+                this.legs.press(0, 0, false, false, false);
+                this.hands.dig(pos);
+                return true;
+            }
+        }
+        return false;
     }
 
     private void bridge(BlockPos before, BlockPos pos) {

@@ -166,7 +166,7 @@ final class Terrain {
                 }
             }
         }
-        if ((flags & (SOLID | DOOR)) == 0 && !state.canBeReplaced()) {
+        if ((flags & (SOLID | DOOR)) == 0 && ((flags & LOW) != 0 || !state.canBeReplaced())) {
             flags |= CLUTTER;
         }
         float hardness = state.getDestroySpeed(this.level, this.cursor);

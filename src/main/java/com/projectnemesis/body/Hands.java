@@ -467,8 +467,12 @@ public final class Hands {
         this.hold(slot);
         Vec3 point = Vec3.atCenterOf(against).add(Vec3.atLowerCornerOf(side.getNormal()).scale(0.5));
         this.legs.look(point, 60.0F);
+        boolean sneaked = this.player.isShiftKeyDown();
+        // Without sneaking he would open the chest, the trapdoor or the crafting table instead of building on it
+        this.player.setShiftKeyDown(true);
         InteractionResult result = this.player.gameMode.useItemOn(this.player, this.player.level(), this.player.getMainHandItem(),
                 InteractionHand.MAIN_HAND, new BlockHitResult(point, side, against, false));
+        this.player.setShiftKeyDown(sneaked);
         this.backpack.forget();
         if (result.consumesAction()) {
             this.player.swing(InteractionHand.MAIN_HAND);

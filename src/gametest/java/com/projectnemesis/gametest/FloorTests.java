@@ -273,6 +273,7 @@ public final class FloorTests {
                 }
             }
             default -> {
+                set(arena, 20, 6, 12, Blocks.AIR.defaultBlockState());
                 for (int y = 2; y <= 5; y++) {
                     set(arena, 20, y, 12, Blocks.LADDER.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.WEST));
                 }

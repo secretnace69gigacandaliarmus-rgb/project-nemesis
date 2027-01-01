@@ -21,6 +21,7 @@ import com.projectnemesis.brain.sense.Surveyor;
 import com.projectnemesis.config.NemesisConfig;
 import com.projectnemesis.hunt.Hunter;
 import com.projectnemesis.rival.Rival;
+import com.projectnemesis.squad.Captain;
 import com.projectnemesis.squad.Duty;
 import com.projectnemesis.squad.Mission;
 import net.minecraft.server.level.ServerPlayer;
@@ -61,6 +62,8 @@ public final class NemesisBrain {
     private static final double WATCH_DISTANCE_GUNS = 64.0;
     private static final double START_FIGHT = 9.0;
     private static final double END_FIGHT = 17.0;
+    /** On the way to a treasure he does not turn around for everybody he sees. */
+    private static final double PASS_BY = 5.5;
     /** He opens fire as soon as he would need less than this to win, in ticks. */
     private static final float QUICK_KILL = 160.0F;
     private static final int ENCOUNTER_ENDS_AFTER = 20 * 25;
@@ -154,9 +157,11 @@ public final class NemesisBrain {
         this.judge();
         if (this.fighting && this.target != null) {
             this.hunter.fighting();
-            this.hunter.navigator().stop();
-            this.combat.tick(this.target, this.enemies, this.mission.friends());
-            this.watchProgress();
+            if (!this.hunter.navigator().cutFree()) {
+                this.hunter.navigator().stop();
+                this.combat.tick(this.target, this.enemies, this.mission.friends());
+                this.watchProgress();
+            }
         } else {
             // Somebody he wants to fight but cannot simply run to is a goal for the path search, like his prey
             boolean detour = this.detour != null && this.detour != this.prey;
@@ -402,7 +407,8 @@ public final class NemesisBrain {
             return flat < start && (up < 3.2 || flies && up < 8.0 || armed && !sneaking && !waiting);
         }
         // Whoever only stands in his way is not worth it, unless it is close or shoots at him
-        double start = o.isPlayer() ? START_FIGHT : o.traits.shotRange > 0.0F && hitMe ? 14.0 : o.traits.boss ? 12.0 : 5.0;
+        boolean passes = this.mission.role() == Captain.Role.ATTACK && !hitMe;
+        double start = o.isPlayer() ? passes ? PASS_BY : START_FIGHT : o.traits.shotRange > 0.0F && hitMe ? 14.0 : o.traits.boss ? 12.0 : 5.0;
         return flat < Math.max(start, hitMe || o.isPlayer() ? range : Math.min(range, 14.0)) && (up < 3.2 || flies || armed);
     }
 
@@ -422,14 +428,16 @@ public final class NemesisBrain {
     /** Whether the network can do something about him from here. Walls, holes and height are a matter for the path search. */
     private boolean canGetAt(Opponent o) {
         double gap = o.entity.getBoundingBox().distanceToSqr(this.body.getEyePosition());
-        if (gap < 3.2 * 3.2) {
-            return true;
-        }
-        if (this.hunter.navigator().isWorking()) {
-            // First finish the bridge he is standing on
+        boolean hits = this.now - o.lastHitOnMe < 40;
+        if (this.hunter.navigator().isWorking() && !o.direct && !(hits && o.sees)) {
+            // First finish the bridge or the tower he is standing on
             return false;
         }
         boolean armed = this.armed();
+        if (gap < 3.2 * 3.2) {
+            // Close, but there may be a wall or the edge of a roof in between
+            return o.sees || o.direct || hits;
+        }
         return o.direct || (o.sees || this.fighting && o == this.target && armed) && (armed || this.body.hands().backpack().kit().canShoot());
     }
 

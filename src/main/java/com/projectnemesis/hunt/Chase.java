@@ -80,7 +80,9 @@ public final class Chase {
                 for (int i = 0; i <= look; i++) {
                     radius += this.places[i].subtract(this.middle).horizontalDistance() / (look + 1);
                 }
-                return this.standsInTheWay(radius);
+                if (this.standsInTheWay(radius)) {
+                    return true;
+                }
             }
         }
         return false;

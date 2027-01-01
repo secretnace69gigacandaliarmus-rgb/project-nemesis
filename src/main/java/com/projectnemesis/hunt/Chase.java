@@ -76,17 +76,23 @@ public final class Chase {
             }
             if (way > LONG_ENOUGH && this.places[look].subtract(this.places[0]).horizontalDistance() < way * CIRCLE) {
                 this.middle = sum.scale(1.0 / (look + 1));
-                return this.player.position().subtract(this.middle).horizontalDistance() > 1.5 && this.standsInTheWay();
+                double radius = 0.0;
+                for (int i = 0; i <= look; i++) {
+                    radius += this.places[i].subtract(this.middle).horizontalDistance() / (look + 1);
+                }
+                return this.standsInTheWay(radius);
             }
         }
         return false;
     }
 
     /** A wall, a hole or the like is between him and the other side of the circle, so he cannot simply cut the corner. */
-    private boolean standsInTheWay() {
+    private boolean standsInTheWay(double radius) {
         Vec3 from = this.player.position();
-        Vec3 across = this.middle.subtract(from).multiply(2.0, 0.0, 2.0);
-        return new Surveyor(this.player.level()).runsFree(from, from.add(across)) < across.horizontalDistance() - 1.0;
+        Vec3 way = this.middle.subtract(from).multiply(1.0, 0.0, 1.0);
+        double distance = way.length();
+        // Around him nobody runs for long
+        return distance > 1.5 && new Surveyor(this.player.level()).runsFree(from, from.add(way.scale(1.0 + radius / distance))) < distance + radius - 1.0;
     }
 
     /** Thinks of something. Returns how long it takes at most, in ticks. */

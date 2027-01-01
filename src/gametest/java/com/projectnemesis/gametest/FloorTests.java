@@ -32,8 +32,10 @@ import java.util.List;
 import java.util.Map;
 
 /** Everything people build floors of. He has to get along on all of them: run, hunt, follow and fight. */
-@GameTestHolder("projectnemesis_measure")
+@GameTestHolder(FloorTests.NAMESPACE)
 public final class FloorTests {
+    static final String NAMESPACE = ProjectNemesis.MOD_ID + "_floors";
+
     private interface Floor {
         void lay(Arena arena, int x, int z, RandomSource random);
     }
@@ -160,7 +162,7 @@ public final class FloorTests {
     }
 
     private static TestFunction test(String name, int ticks, java.util.function.Consumer<GameTestHelper> body) {
-        return new TestFunction("floor_" + name, "floortests." + name, ProjectNemesis.MOD_ID + ":" + Arena.TEMPLATE, ticks, 0L, true, body);
+        return new TestFunction("floor_" + name, "floortests." + name, NAMESPACE + ":" + Arena.TEMPLATE, ticks, 0L, true, body);
     }
 
     private static Arena prepare(GameTestHelper helper, Floor floor) {

@@ -14,10 +14,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  measure:
-    name: Measure
+  suite:
+    name: ${{ matrix.suite }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [floors, war]
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-java@v5
@@ -25,5 +29,4 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v5
-      - run: ./gradlew runGameTestServer -Pmeasure --no-daemon
-
+      - run: ./gradlew runGameTestServer -Psuite=${{ matrix.suite }} --no-daemon

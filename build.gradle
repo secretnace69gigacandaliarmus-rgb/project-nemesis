@@ -61,7 +61,9 @@ minecraft {
             workingDirectory project.file('run-gametest')
             // Instead of the normal tests: -Pproof fights before and after learning, -Pwild hunts through a normal world,
             // -Pmeasure repeats a few situations many times and writes down what happens
-            property 'forge.enabledGameTestNamespaces', project.hasProperty('proof') ? "${mod_id}_proof".toString()
+            // -Psuite=floors walks and fights on everything people build floors of, -Psuite=war plays treasure games
+            property 'forge.enabledGameTestNamespaces', project.hasProperty('suite') ? "${mod_id}_${project.property('suite')}".toString()
+                    : project.hasProperty('proof') ? "${mod_id}_proof".toString()
                     : project.hasProperty('wild') ? "${mod_id}_wild".toString() : project.hasProperty('measure') ? "${mod_id}_measure".toString() : mod_id
             // -Pwild=5 chooses other places in the world
             property 'projectnemesis.places', (project.findProperty('wild') ?: '12').toString()

@@ -29,8 +29,9 @@ import java.util.Map;
 import java.util.TreeMap;
 
 /** Two teams, each with a treasure of its own, for some minutes. Writes down who did what. */
-@GameTestHolder("projectnemesis_measure")
+@GameTestHolder(WarTests.NAMESPACE)
 public final class WarTests {
+    static final String NAMESPACE = ProjectNemesis.MOD_ID + "_war";
     private static final int TICKS = 20 * 180;
 
     private WarTests() {
@@ -43,7 +44,7 @@ public final class WarTests {
             for (boolean game : new boolean[]{true, false}) {
                 for (boolean base : new boolean[]{true, false}) {
                     String name = (game ? "game_" : "orders_") + each + (base ? "_with_base" : "_without_base");
-                    tests.add(new TestFunction("war_" + name, "wartests." + name, ProjectNemesis.MOD_ID + ":" + Arena.TEMPLATE, TICKS + 400, 0L, true,
+                    tests.add(new TestFunction("war_" + name, "wartests." + name, NAMESPACE + ":" + Arena.TEMPLATE, TICKS + 400, 0L, true,
                             helper -> war(helper, each, game, base)));
                 }
             }

@@ -20,6 +20,7 @@ import net.minecraft.world.level.block.DaylightDetectorBlock;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.material.FluidState;
@@ -55,8 +56,14 @@ final class Terrain {
     static final int STICKY = 1 << 11;
     /** Something small that takes the place of a whole block: a slab, a carpet, a flower, a torch. Nobody can build there before it is gone. */
     static final int CLUTTER = 1 << 12;
+    /** A trapdoor of wood. It opens by hand, and then there is room for somebody who goes straight up or down. */
+    static final int HATCH = 1 << 13;
+    static final int OPEN = 1 << 14;
     /** From here on the height of its upper side is kept, in sixteenths of a block. */
     private static final int TOP_SHIFT = 16;
+    private static final int TOP_MASK = 31;
+    /** And for an open trapdoor the side at which it stands upright. */
+    private static final int PANEL_SHIFT = 21;
 
     /** As high as a player can jump, with a little reserve. */
     static final double JUMP = 1.22;
@@ -181,6 +188,9 @@ final class Terrain {
         if (state.getBlock() instanceof FallingBlock) {
             flags |= LOOSE;
         }
+        if (isHatch(state)) {
+            flags |= HATCH | (state.getValue(TrapDoorBlock.OPEN) ? OPEN | panel(state).get2DDataValue() << PANEL_SHIFT : 0);
+        }
         return flags;
     }
 
@@ -194,9 +204,41 @@ final class Terrain {
         return (this.at(x, y, z) & (SOLID | HARMFUL | UNLOADED)) == 0;
     }
 
+    static boolean isHatch(BlockState state) {
+        return state.getBlock() instanceof TrapDoorBlock && state.is(BlockTags.WOODEN_TRAPDOORS);
+    }
+
+    /** The side at which an open trapdoor stands upright, so nobody gets in or out there. */
+    static Direction panel(BlockState state) {
+        return state.getValue(TrapDoorBlock.FACING).getOpposite();
+    }
+
+    /** An open trapdoor through which somebody can walk who goes from one column to the next in this direction. */
+    private boolean openTo(int x, int y, int z, int dx, int dz) {
+        int flags = this.at(x, y, z);
+        Direction panel = Direction.from2DDataValue(flags >> PANEL_SHIFT & 3);
+        return (flags & (HATCH | OPEN)) == (HATCH | OPEN) && !(panel.getStepX() == dx && panel.getStepZ() == dz);
+    }
+
+    /** Whether the trapdoor he stands in is in his way, if there is one. */
+    boolean leaves(int x, int y, int z, int dx, int dz) {
+        return (this.at(x, y, z) & (HATCH | OPEN)) != (HATCH | OPEN) || this.openTo(x, y, z, dx, dz);
+    }
+
+    /** The same as {@link #clear} for somebody who comes from the side. */
+    double enter(int x, int y, int z, int dx, int dz) {
+        return this.openTo(x, y, z, -dx, -dz) ? 0.0 : this.clear(x, y, z);
+    }
+
+    /** The same for somebody who goes straight up or down. A trapdoor only has to be opened. */
+    double through(int x, int y, int z) {
+        int flags = this.at(x, y, z);
+        return (flags & HATCH) == 0 ? this.clear(x, y, z) + this.lift(x, y, z) : (flags & OPEN) == 0 ? 6.0 : 0.0;
+    }
+
     /** How high the upper side of this block is, 0 if there is nothing in it. */
     double top(int x, int y, int z) {
-        return (this.at(x, y, z) >> TOP_SHIFT) / 16.0;
+        return (this.at(x, y, z) >> TOP_SHIFT & TOP_MASK) / 16.0;
     }
 
     /**

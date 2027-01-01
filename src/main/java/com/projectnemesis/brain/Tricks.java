@@ -53,7 +53,8 @@ final class Tricks {
     private record Flight(double speed, double gravity, float raised) {
     }
 
-    private record Aim(float yaw, float pitch) {
+    /** @param ticks so long it takes to get there */
+    private record Aim(float yaw, float pitch, int ticks) {
     }
 
     private static final Flight POTION = new Flight(0.5, 0.05, 20.0F);
@@ -62,7 +63,10 @@ final class Tricks {
 
     /** Everybody within four blocks gets something from a potion that breaks, he himself as well. */
     private static final double SPLASH_RADIUS = 4.2;
-    private static final double POTION_RANGE = 8.5;
+    /** From here on he takes a potion into his hand and runs until he is close enough to throw it. */
+    private static final double POTION_RANGE = 14.0;
+    /** Closer than this he would get most of it himself. */
+    private static final double TOO_CLOSE = 3.0;
     private static final double NEAREST_PEARL = 16.0;
     private static final double FARTHEST_PEARL = 44.0;
     /** A pearl hurts the one who throws it. */
@@ -82,6 +86,9 @@ final class Tricks {
     private int pauseUntil;
     private double distanceBefore;
     private int measuredAt;
+    /** Where the other one was a tick ago, and how fast he moves. */
+    private Vec3 seenAt = Vec3.ZERO;
+    private Vec3 speed = Vec3.ZERO;
     /** He goes after somebody but does not get any closer. */
     private boolean tooSlow;
 
@@ -117,6 +124,12 @@ final class Tricks {
     }
 
     private void measure(@Nullable LivingEntity enemy) {
+        if (enemy != null) {
+            Vec3 step = enemy.position().subtract(this.seenAt).multiply(1.0, 0.0, 1.0);
+            // Somebody else, or he has been teleported
+            this.speed = step.lengthSqr() > 1.5 ? Vec3.ZERO : this.speed.scale(0.7).add(step.scale(0.3));
+            this.seenAt = enemy.position();
+        }
         if (enemy == null) {
             this.tooSlow = false;
             this.measuredAt = this.body.tickCount;
@@ -164,7 +177,7 @@ final class Tricks {
                 double harm = this.harm(stack, enemy);
                 if (harm > 0.0) {
                     kind = Kind.THROW;
-                    worth = sees && distance > SPLASH_RADIUS && distance < POTION_RANGE && !this.body.isUnderWater() && !this.friendIsNear(enemy) ? harm + 2.0 : 0.0;
+                    worth = sees && close && distance > SPLASH_RADIUS && distance < POTION_RANGE && !this.body.isUnderWater() && !this.friendIsNear(enemy) ? harm + 2.0 : 0.0;
                 } else if (stack.getItem() instanceof SplashPotionItem) {
                     kind = Kind.SPLASH;
                     worth = distance < 16.0 && distance > SPLASH_RADIUS ? this.help(stack, enemy) : 0.0;
@@ -179,7 +192,7 @@ final class Tricks {
                 slot = i;
             }
         }
-        if (best == null || best == Kind.PEARL && this.aimAt(enemy, PEARL) == null || best == Kind.THROW && this.aimAt(enemy, POTION) == null) {
+        if (best == null || best == Kind.PEARL && this.aimAt(enemy, PEARL) == null) {
             if (best != null) {
                 // Something is in the way. It takes a moment until that changes.
                 this.pauseUntil = this.body.tickCount + 15;
@@ -275,7 +288,13 @@ final class Tricks {
             this.stop(this.started ? 8 : 40);
             return false;
         }
-        this.body.legs().press(0, 0, this.body.isInWater(), false, false);
+        if (this.doing == Kind.THROW) {
+            // Towards him, until he is close enough
+            this.body.legs().walk((float) (Mth.atan2(enemy.getZ() - this.body.getZ(), enemy.getX() - this.body.getX()) * Mth.RAD_TO_DEG) - 90.0F,
+                    this.body.isInWater() || this.body.horizontalCollision && this.body.onGround(), true, false);
+        } else {
+            this.body.legs().press(0, 0, this.body.isInWater(), false, false);
+        }
         switch (this.doing) {
             case DRINK -> {
                 if (!this.body.isUsingItem() && this.started || this.body.distanceTo(enemy) < 4.0) {
@@ -292,9 +311,14 @@ final class Tricks {
             }
             case THROW, PEARL -> {
                 Aim aim = this.aimAt(enemy, this.doing == Kind.PEARL ? PEARL : POTION);
-                if (aim == null) {
+                double distance = this.body.distanceTo(enemy);
+                if (this.doing == Kind.THROW ? distance < TOO_CLOSE || distance > POTION_RANGE + 2.0 || this.friendIsNear(enemy) : aim == null) {
                     this.stop(20);
                     return false;
+                }
+                if (aim == null) {
+                    this.body.legs().look(enemy.getEyePosition(), 30.0F);
+                    return true;
                 }
                 float off = Math.abs(Mth.wrapDegrees(aim.yaw - this.body.getYRot())) + Math.abs(aim.pitch - this.body.getXRot());
                 if (off < 3.0F && this.body.tickCount - this.began > 1) {
@@ -325,64 +349,79 @@ final class Tricks {
         Vec3 from = this.body.getEyePosition().subtract(0.0, 0.1, 0.0);
         Vec3 to = flight == POTION ? enemy.position().add(0.0, enemy.getBbHeight() * 0.4, 0.0) : Vec3.atBottomCenterOf(Hunter.ground(enemy));
         Vec3 way = to.subtract(from);
-        double flat = way.horizontalDistance();
-        if (flat < 0.5) {
+        if (way.horizontalDistance() < 0.5) {
             return null;
         }
-        if (flight == PEARL && Math.abs(way.y) < 3.0) {
-            // Beside him, not in his arms
-            to = to.subtract(way.x / flat * 1.5, 0.0, way.z / flat * 1.5);
-            flat -= 1.5;
-        }
-        float yaw = (float) (Mth.atan2(way.z, way.x) * Mth.RAD_TO_DEG) - 90.0F;
-        double up = to.y - from.y;
-        // First the short way, and if something is in between, high over it
-        for (float pitch = 60.0F; pitch > -50.0F; pitch -= 1.0F) {
-            if (height(flat, pitch, flight) >= up) {
-                if (this.lands(from, yaw, pitch, flight, to)) {
-                    return new Aim(yaw, pitch);
-                }
-                break;
+        if (flight == PEARL) {
+            if (Math.abs(way.y) < 3.0) {
+                // Beside him, not in his arms
+                to = to.subtract(way.multiply(1.0, 0.0, 1.0).normalize().scale(1.5));
             }
+            // First the short way, and if something is in between, high over it
+            Aim low = this.solve(from, to, flight, false);
+            return low != null && this.lands(from, low, flight, to) ? low : this.checked(from, this.solve(from, to, flight, true), flight, to);
         }
-        for (float pitch = -85.0F; pitch < -40.0F; pitch += 1.0F) {
-            if (height(flat, pitch, flight) >= up) {
-                return this.lands(from, yaw, pitch, flight, to) ? new Aim(yaw, pitch) : null;
+        // By the time it gets there he will be somewhere else, if he goes on like this
+        Aim aim = null;
+        Vec3 there = to;
+        for (int round = 0; round < 3; round++) {
+            aim = this.solve(from, there, flight, false);
+            if (aim == null) {
+                return null;
+            }
+            there = to.add(this.speed.scale(Math.min(aim.ticks, 14) * 0.8));
+        }
+        return this.checked(from, aim, flight, there);
+    }
+
+    @Nullable
+    private Aim checked(Vec3 from, @Nullable Aim aim, Flight flight, Vec3 to) {
+        return aim != null && this.lands(from, aim, flight, to) ? aim : null;
+    }
+
+    /** How fast something moves that leaves his hand: forward and up. His own speed comes on top. */
+    private Vec3 launch(float yaw, float pitch, Flight flight) {
+        double flat = Math.cos(pitch * Mth.DEG_TO_RAD);
+        double up = -Math.sin((pitch - flight.raised) * Mth.DEG_TO_RAD);
+        double length = Math.sqrt(flat * flat + up * up);
+        Vec3 own = this.body.getDeltaMovement();
+        double push = own.multiply(1.0, 0.0, 1.0).dot(Vec3.directionFromRotation(0.0F, yaw));
+        return new Vec3(flat / length * flight.speed + push, up / length * flight.speed + (this.body.onGround() ? 0.0 : own.y), 0.0);
+    }
+
+    /** Tries one angle after the other, from below or from above, until it is high enough when it gets there. */
+    @Nullable
+    private Aim solve(Vec3 from, Vec3 to, Flight flight, boolean high) {
+        Vec3 way = to.subtract(from);
+        double distance = way.horizontalDistance();
+        float yaw = (float) (Mth.atan2(way.z, way.x) * Mth.RAD_TO_DEG) - 90.0F;
+        for (int i = 0; i < (high ? 45 : 110); i++) {
+            float pitch = high ? -85.0F + i : 60.0F - i;
+            Vec3 speed = this.launch(yaw, pitch, flight);
+            double vx = speed.x;
+            double vy = speed.y;
+            double x = 0.0;
+            double y = 0.0;
+            for (int ticks = 1; ticks < 160 && vx > 0.005; ticks++) {
+                if (x + vx >= distance) {
+                    if (y + vy * (distance - x) / vx >= way.y) {
+                        return new Aim(yaw, pitch, ticks);
+                    }
+                    break;
+                }
+                x += vx;
+                y += vy;
+                vx *= DRAG;
+                vy = vy * DRAG - flight.gravity;
             }
         }
         return null;
     }
 
-    private static Vec3 launch(float pitch, Flight flight) {
-        double flat = Math.cos(pitch * Mth.DEG_TO_RAD);
-        double up = -Math.sin((pitch - flight.raised) * Mth.DEG_TO_RAD);
-        double length = Math.sqrt(flat * flat + up * up);
-        return new Vec3(flat / length * flight.speed, up / length * flight.speed, 0.0);
-    }
-
-    /** How high above its start something is after this distance, far below everything if it never gets there. */
-    private static double height(double distance, float pitch, Flight flight) {
-        Vec3 speed = launch(pitch, flight);
-        double vx = speed.x;
-        double vy = speed.y;
-        double x = 0.0;
-        double y = 0.0;
-        for (int i = 0; i < 160 && vx > 0.005; i++) {
-            if (x + vx >= distance) {
-                return y + vy * (distance - x) / vx;
-            }
-            x += vx;
-            y += vy;
-            vx *= DRAG;
-            vy = vy * DRAG - flight.gravity;
-        }
-        return -1.0E6;
-    }
-
     /** Whether nothing is in the way, and the place where it lands is a good one. */
-    private boolean lands(Vec3 from, float yaw, float pitch, Flight flight, Vec3 to) {
-        Vec3 speed = launch(pitch, flight);
-        Vec3 direction = Vec3.directionFromRotation(0.0F, yaw);
+    private boolean lands(Vec3 from, Aim aim, Flight flight, Vec3 to) {
+        Vec3 speed = this.launch(aim.yaw, aim.pitch, flight);
+        Vec3 direction = Vec3.directionFromRotation(0.0F, aim.yaw);
         Vec3 at = from;
         double flat = speed.x;
         double up = speed.y;

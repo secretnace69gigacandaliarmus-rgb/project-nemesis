@@ -259,7 +259,7 @@ final class PathFinder {
             int tx = x + corner[0];
             int tz = z + corner[1];
             boolean raised = ((t.at(x, y, z) | t.at(tx, y, tz) | t.at(tx, y, z) | t.at(x, y, tz)) & Terrain.RAISED) != 0;
-            if (raised && !(t.free(x, y + 2, z) && t.free(tx, y + 2, tz) && t.free(tx, y + 2, z) && t.free(x, y + 2, tz))) {
+            if (raised && !(t.free(x, y + 2, z) && t.free(tx, y + 2, tz) && t.free(tx, y + 2, z) && t.free(x, y + 2, tz)) || (t.at(x, y, z) & Terrain.OPEN) != 0) {
                 continue;
             }
             if (t.free(tx, y, tz) && t.free(tx, y + 1, tz) && t.stands(tx, y, tz)
@@ -275,11 +275,14 @@ final class PathFinder {
 
     private void sideways(int node, int x, int y, int z, int dx, int dz, boolean wet, boolean firm, int used) {
         Terrain t = this.terrain;
+        if (!t.leaves(x, y, z, dx, dz)) {
+            return;
+        }
         int tx = x + dx;
         int tz = z + dz;
         double here = this.cost[node];
         boolean dives = this.isUnder(node);
-        double body = dives ? t.clearDiving(tx, y, tz) + t.clearDiving(tx, y + 1, tz) : t.clear(tx, y, tz) + t.clear(tx, y + 1, tz);
+        double body = dives ? t.clearDiving(tx, y, tz) + t.clearDiving(tx, y + 1, tz) : t.enter(tx, y, tz, dx, dz) + t.clear(tx, y + 1, tz);
         if (body > 0.0 && wet && !firm) {
             if (dives) {
                 // Floating under water he would need 25 times as long
@@ -412,8 +415,10 @@ final class PathFinder {
         double here = this.cost[node];
         boolean climbs = (t.at(x, y, z) & Terrain.CLIMB) != 0;
         if (climbs || wet) {
-            double head = t.clear(x, y + 2, z) + t.lift(x, y + 2, z);
-            if (head < Terrain.IMPOSSIBLE && t.free(x, y + 1, z) && ((t.at(x, y + 1, z) & (Terrain.CLIMB | Terrain.WATER)) != 0 || climbs)) {
+            double head = t.through(x, y + 2, z);
+            int next = t.at(x, y + 1, z);
+            boolean room = t.free(x, y + 1, z) || (next & Terrain.HATCH) != 0;
+            if (head < Terrain.IMPOSSIBLE && room && ((next & (Terrain.CLIMB | Terrain.WATER)) != 0 || climbs)) {
                 this.offer(x, y + 1, z, here + head + 6.0, node, climbs ? Path.Kind.CLIMB : Path.Kind.SWIM, used);
             }
         }
@@ -447,7 +452,8 @@ final class PathFinder {
         Terrain t = this.terrain;
         double here = this.cost[node];
         int below = t.at(x, y - 1, z);
-        double lid = t.lift(x, y, z);
+        boolean hatch = (t.at(x, y, z) & Terrain.HATCH) != 0;
+        double lid = hatch ? t.through(x, y, z) : t.lift(x, y, z);
         if (lid >= Terrain.IMPOSSIBLE) {
             return;
         }
@@ -463,7 +469,7 @@ final class PathFinder {
         if ((below & Terrain.SOLID) == 0) {
             return;
         }
-        double dig = lid + (wet ? t.clearDiving(x, y - 1, z) : t.clear(x, y - 1, z));
+        double dig = lid + (wet ? t.clearDiving(x, y - 1, z) : t.through(x, y - 1, z));
         if (dig >= Terrain.IMPOSSIBLE) {
             return;
         }
@@ -476,7 +482,7 @@ final class PathFinder {
             if ((floor & Terrain.HARMFUL) != 0) {
                 return;
             }
-            if ((floor & Terrain.FLOOR) != 0 || (cell & Terrain.WATER) != 0) {
+            if ((floor & Terrain.FLOOR) != 0 || (cell & (Terrain.WATER | Terrain.CLIMB)) != 0) {
                 this.offer(x, y - d, z, here + dig + 3.0 + 2.0 * d, node, Path.Kind.DIG_DOWN, used);
                 return;
             }

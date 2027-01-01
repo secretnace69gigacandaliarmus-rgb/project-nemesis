@@ -74,7 +74,7 @@ public class DirectorScreen extends Screen {
     enum Tool { SELECT, PLACE, ROUTE, TREASURE, BASE }
 
     private enum Tab {
-        INFO(32), BODY(39), ORDERS(41), PATH(32);
+        INFO(30), BODY(42), ORDERS(42), PATH(30);
 
         private final int width;
 

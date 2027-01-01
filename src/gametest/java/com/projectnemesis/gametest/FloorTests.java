@@ -167,9 +167,10 @@ public final class FloorTests {
             tests.add(test("climbs_from_" + name, 900, helper -> climbs(helper, name, floor)));
             tests.add(test("digs_through_" + name, 900, helper -> digs(helper, name, floor)));
         });
-        for (String way : new String[]{"stairs", "slab_steps", "ladder", "ladder_and_trapdoor"}) {
-            tests.add(test("house_hunts_" + way, 900, helper -> house(helper, way, false)));
-            tests.add(test("house_follows_" + way, 900, helper -> house(helper, way, true)));
+        for (String way : new String[]{"stairs", "slab_steps", "ladder", "ladder_and_trapdoor", "ladder_and_high_trapdoor", "ladder_and_open_trapdoor"}) {
+            tests.add(test("house_hunts_" + way, 900, helper -> house(helper, way, false, false)));
+            tests.add(test("house_follows_" + way, 900, helper -> house(helper, way, true, false)));
+            tests.add(test("house_leaves_" + way, 900, helper -> house(helper, way, true, true)));
         }
         return tests;
     }
@@ -204,6 +205,13 @@ public final class FloorTests {
         int[] stuck = {0};
         helper.onEachTick(() -> {
             clock[0]++;
+            if (name.equals("trapdoors_open") && what.startsWith("climbs")) {
+                NemesisConfig.DEBUG.set(clock[0] > 60 && clock[0] < 400);
+                if (clock[0] > 60 && clock[0] < 400 && clock[0] % 6 == 0) {
+                    ProjectNemesis.LOGGER.info("[Look] {} {} on ground {} working {} holds {}", where(arena, body), body.nemesisBrain().hunter().navigator().ahead().stream().limit(3)
+                            .map(pos -> Vec3.atLowerCornerOf(pos).subtract(arena.at(0, 0, 0))).toList(), body.onGround(), body.nemesisBrain().hunter().navigator().isWorking(), body.getMainHandItem());
+                }
+            }
             stuck[0] = Math.max(stuck[0], body.nemesisBrain().hunter().stuck());
             if (prey.getHealth() < 995.0F || clock[0] >= limit) {
                 note(what, name, (clock[0] >= limit ? "NO, " + where(arena, body) : "after " + clock[0]) + (stuck[0] > 40 ? ", stuck for " + stuck[0] : ""));
@@ -237,8 +245,13 @@ public final class FloorTests {
         waitForHit(helper, arena, prey, body, "digs through", name, 800);
     }
 
-    /** A house with two storeys, carpets and some furniture. Somebody is upstairs at the other end. */
-    private static void house(GameTestHelper helper, String way, boolean follows) {
+    /**
+     * A house with two storeys, carpets and some furniture. Somebody is upstairs at the other end.
+     *
+     * @param follows he is a bodyguard, so he breaks nothing
+     * @param leaves  he is upstairs, and the one he follows waits outside
+     */
+    private static void house(GameTestHelper helper, String way, boolean follows, boolean leaves) {
         Arena arena = Arena.enter(helper);
         NemesisConfig.MIN_RETURN.set(600);
         arena.fill(Blocks.STONE_BRICKS, 9, 2, 5, 21, 9, 19);
@@ -273,14 +286,19 @@ public final class FloorTests {
                 for (int y = 2; y <= 5; y++) {
                     set(arena, 20, y, 12, Blocks.LADDER.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.WEST));
                 }
-                if (way.equals("ladder_and_trapdoor")) {
-                    set(arena, 20, 6, 12, Blocks.OAK_TRAPDOOR.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.WEST));
+                // The lid lies on the floor, or is a part of it. It opens to the east, away from the room.
+                BlockState lid = Blocks.OAK_TRAPDOOR.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.WEST);
+                switch (way) {
+                    case "ladder_and_trapdoor" -> set(arena, 20, 6, 12, lid);
+                    case "ladder_and_open_trapdoor" -> set(arena, 20, 6, 12, lid.setValue(BlockStateProperties.OPEN, true));
+                    case "ladder_and_high_trapdoor" -> set(arena, 20, 5, 12, lid.setValue(BlockStateProperties.HALF, Half.TOP));
+                    default -> { }
                 }
             }
         }
         ServerPlayer other = arena.player(17, 17, follows ? GameType.CREATIVE : GameType.SURVIVAL);
-        arena.move(other, arena.at(17.5, 6.1, 17.5));
-        NemesisPlayer body = arena.nemesis(arena.at(4.5, 2.0, 12.5), EQUIPPED);
+        arena.move(other, leaves ? arena.at(3.5, 2.0, 12.5) : arena.at(17.5, 6.1, 17.5));
+        NemesisPlayer body = arena.nemesis(leaves ? arena.at(17.5, 6.1, 17.5) : arena.at(4.5, 2.0, 12.5), EQUIPPED);
         if (!follows) {
             Arena.toughen(other);
             waitForHit(helper, arena, other, body, "hunts in a house with", way, 800);
@@ -293,7 +311,7 @@ public final class FloorTests {
             boolean there = body.distanceTo(other) < 5.0F && Math.abs(body.getY() - other.getY()) < 1.0;
             if (++clock[0] >= 800 || there) {
                 NemesisConfig.GUARDS_CATCH_UP.set(true);
-                note("follows in a house with", way, there ? "after " + clock[0] : "NO, " + where(arena, body) + ", stuck for " + body.nemesisBrain().hunter().stuck());
+                note(leaves ? "leaves a house with" : "follows in a house with", way, there ? "after " + clock[0] : "NO, " + where(arena, body) + ", stuck for " + body.nemesisBrain().hunter().stuck());
                 helper.succeed();
             }
         });

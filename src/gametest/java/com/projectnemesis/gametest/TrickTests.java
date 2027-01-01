@@ -96,7 +96,8 @@ public final class TrickTests {
         float[] magic = {0.0F};
         Arena.listen(LivingDamageEvent.class, event -> magic[0] += event.getEntity() == zombie && event.getSource().is(DamageTypes.INDIRECT_MAGIC) ? event.getAmount() : 0.0F);
         helper.succeedWhen(() -> {
-            arena.check(!zombie.isAlive(), "It is still alive");
+            arena.check(!zombie.isAlive(), "It is still alive with " + zombie.getHealth() + " at " + zombie.position().subtract(arena.at(0, 0, 0)) + ", " + SquadTests.state(body) + " at "
+                    + body.position().subtract(arena.at(0, 0, 0)) + ", effects " + zombie.getActiveEffects() + ", " + body.getInventory().items.stream().filter(stack -> !stack.isEmpty()).toList());
             arena.check(magic[0] > 0.0F, "He has not thrown the healing potion at the zombie");
             arena.check(body.getInventory().items.stream().anyMatch(stack -> PotionUtils.getPotion(stack) == Potions.STRONG_HARMING), "He has healed the zombie");
         });

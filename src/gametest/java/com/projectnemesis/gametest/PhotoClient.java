@@ -693,7 +693,13 @@ public final class PhotoClient {
         });
         step("they fight the boss", 40, () -> squads().match() != null && squads().match().started() && bodies().stream().filter(body -> body.nemesisBrain().isFighting()).count() >= 4);
         pause(30);
+        act("watch the giant from outside", () -> {
+            Vec3 place = MC.level.getPlayerByUUID(squads().match().boss()).position();
+            spectate(place.add(-6.5, 3.4, -7.5), place.add(0.0, 2.2, 0.0));
+        });
+        pause(4);
         photo("36_boss_names");
+        act("back to my own eyes", () -> MC.setCameraEntity(MC.player));
         onServer("the end", level -> {
             squads().stopMatch();
             clear(level);

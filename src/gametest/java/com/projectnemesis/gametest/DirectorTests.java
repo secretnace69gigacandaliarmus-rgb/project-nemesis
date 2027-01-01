@@ -119,8 +119,8 @@ public final class DirectorTests {
         press(survivor, DirectorPacket.Action.TOGGLE, tag -> { });
         arena.check(!directors.directs(survivor) && !survivor.isSpectator(), "Somebody in survival mode can do it without any rights");
 
-        NemesisConfig.TOOL_FOR_EVERYONE.set(true);
-        press(survivor, DirectorPacket.Action.TOGGLE, tag -> { });
+        // Now somebody in survival mode who may do it, like the owner of the server
+        directors.enter(survivor);
         arena.check(survivor.isSpectator(), "He does not fly");
         survivor.teleportTo(arena.level, arena.at(18, 18).x, arena.at(0, 0).y + 9.0, arena.at(18, 18).z, 50.0F, 20.0F);
         press(survivor, DirectorPacket.Action.LEAVE, tag -> { });

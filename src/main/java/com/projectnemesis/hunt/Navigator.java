@@ -14,6 +14,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.AABB;
@@ -758,7 +759,18 @@ public final class Navigator {
         if (sweep != null) {
             cells.add(0, sweep);
         }
+        boolean column = pos.getX() == before.getX() && pos.getZ() == before.getZ();
         for (BlockPos cell : cells) {
+            BlockState state = this.player.level().getBlockState(cell);
+            // Where a new block has to go, an open trapdoor is as much in the way as a closed one
+            boolean builds = step.kind() == Path.Kind.PILLAR && cell.equals(before);
+            if (Terrain.isHatch(state) && !builds && this.passesHatch(cell, state, before, column)) {
+                if (!column || state.getValue(TrapDoorBlock.OPEN)) {
+                    continue;
+                }
+                this.openHatch(cell);
+                return true;
+            }
             if (cell.equals(sweep) || this.blocks(cell)) {
                 if (this.careful) {
                     // Somebody has just put it there. He looks for another way.
@@ -789,6 +801,29 @@ public final class Navigator {
             }
         }
         return false;
+    }
+
+    /** Whether a trapdoor only has to be open, and need not be broken, so that he gets through. */
+    private boolean passesHatch(BlockPos cell, BlockState state, BlockPos before, boolean column) {
+        if (column) {
+            return true;
+        }
+        // From the side he only gets into an open one, and not through the upright door itself
+        BlockPos from = new BlockPos(before.getX(), cell.getY(), before.getZ());
+        return state.getValue(TrapDoorBlock.OPEN) && !cell.relative(Terrain.panel(state)).equals(from);
+    }
+
+    /** He stays where he is, on the ladder or on the trapdoor itself, and clicks it. */
+    private void openHatch(BlockPos cell) {
+        Vec3 center = Vec3.atCenterOf(cell);
+        this.working = true;
+        this.legs.look(center, 45.0F);
+        this.legs.press(0, 0, false, false, this.player.onClimbable());
+        if (this.player.getEyePosition().distanceTo(center) < 4.0 && this.doorPause == 0) {
+            this.hands.touch(cell);
+            this.doorPause = 12;
+            this.sinceProgress = 0;
+        }
     }
 
     /**

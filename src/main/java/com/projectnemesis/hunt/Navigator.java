@@ -5,11 +5,14 @@ import com.projectnemesis.body.Hands;
 import com.projectnemesis.body.Legs;
 import com.projectnemesis.body.NemesisPlayer;
 import com.projectnemesis.config.NemesisConfig;
+import com.projectnemesis.rival.Rivals;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
@@ -26,7 +29,9 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.stream.Stream;
 
 /**
  * Brings him to a place. It searches the way piece by piece while he is already walking, and presses the keys that lead
@@ -37,6 +42,15 @@ public final class Navigator {
     /** For every level of {@link Patience}. */
     private static final int[] LIMITS = {2600, 9000, 9000, 24_000};
     private static final int STUCK_TICKS = 50;
+    /** Digging takes its time. But a block is placed within a moment, or something is in the way. */
+    private static final int DIG_TICKS = 600;
+    private static final int BUILD_TICKS = 70;
+    /** Several in the same column only get up if all of them jump at the same moment. A jump onto a new block takes nine ticks. */
+    private static final int HOP_TICKS = 10;
+    /** So long he keeps building where somebody else builds as well, after he has looked for another place once. */
+    private static final int SHARE_TICKS = 20 * 10;
+    /** He looks at where others build towers up to this far away. */
+    private static final double NEIGHBORS = 24.0;
     /** The same if he makes new plans all the time, for example because the one he hunts never stands still. */
     private static final int LINGER_TICKS = 70;
     private static final int AVOID_TICKS = 20 * 40;
@@ -62,6 +76,12 @@ public final class Navigator {
     private BlockPos searchGoal;
     private int plannedAt = -100;
     private int sinceProgress;
+    /** So many ticks the current step may take. */
+    private int allowed = STUCK_TICKS;
+    /** The column in which he builds a tower right now. */
+    @Nullable
+    private BlockPos tower;
+    private int sharesUntil;
     /** Ticks he has spent more or less here, no matter how often he has changed his plans. */
     private Vec3 anchor = Vec3.ZERO;
     private int lingers;
@@ -74,6 +94,7 @@ public final class Navigator {
     private final Map<BlockPos, Integer> stuckAt = new HashMap<>();
     private final Map<BlockPos, Integer> avoided = new HashMap<>();
     private final Patience patience = new Patience();
+    private final Quarry quarry;
     private int doorPause;
     private boolean careful;
     /** He is locked in and digs himself out, even if he does not break anything otherwise. */
@@ -96,6 +117,7 @@ public final class Navigator {
         this.player = player;
         this.legs = player.legs();
         this.hands = player.hands();
+        this.quarry = new Quarry(player);
     }
 
     /** A new goal has nothing to do with what went wrong before. */
@@ -105,6 +127,7 @@ public final class Navigator {
         this.failures = 0;
         this.refusals = 0;
         this.patience.forget();
+        this.quarry.close();
     }
 
     /** Forgets the current way, for example because a fight begins. */
@@ -113,7 +136,14 @@ public final class Navigator {
         this.search = null;
         this.sinceProgress = 0;
         this.working = false;
+        this.tower = null;
         this.hands.stopDigging();
+    }
+
+    /** Stays where he is. In water he keeps his head above it, and if somebody builds a tower right here he jumps with him. */
+    public void rest() {
+        boolean hops = this.player.onGround() && this.hopsNow() && this.neighbors().anyMatch(other -> other.buildsIn(Hunter.cell(this.player)));
+        this.legs.press(0, 0, hops || this.player.isInWater(), false, false);
     }
 
     /** How often in a row he found no way or got stuck. */
@@ -156,6 +186,13 @@ public final class Navigator {
         return this.isAsked() ? this.wanted : null;
     }
 
+    /** Where he is on his way at the moment, for the log and the tests. */
+    public String story() {
+        String step = this.path == null ? this.search == null ? "no way" : "looking for a way"
+                : String.format(Locale.ROOT, "%s, step %d of %d%s", this.path.get(Math.min(this.index, this.path.size() - 1)), this.index + 1, this.path.size(), this.path.complete() ? "" : " of a part");
+        return step + ", for " + this.sinceProgress + " ticks" + (this.working ? ", working" : "") + ", " + this.failures + " failures, patience " + this.patience.level();
+    }
+
     /** Whether he wanted to get somewhere just now, no matter whether he knows a way. */
     public boolean isAsked() {
         return this.player.tickCount - this.askedAt <= 1;
@@ -194,17 +231,29 @@ public final class Navigator {
             this.sinceProgress = 0;
             return true;
         }
-        this.patience.watch(Hunter.cell(this.player), goal, 1);
-        this.plan(goal, radius);
+        if (this.quarry.isBusy()) {
+            // The way needs more blocks than he has, so he digs some of them up first
+            this.path = null;
+            this.search = null;
+            this.sinceProgress = 0;
+            this.plannedAt = -100;
+            this.working = this.quarry.dig();
+            if (this.working) {
+                return true;
+            }
+        }
+        if (this.quarry.isOpen()) {
+            this.plan(this.quarry.spot(), 0.0);
+        } else {
+            this.patience.watch(Hunter.cell(this.player), goal, 1);
+            this.plan(goal, radius);
+        }
         if (this.doorPause > 0) {
             this.doorPause--;
         }
         if (this.path == null) {
             this.waited++;
-            this.legs.stand();
-            if (this.player.isInWater()) {
-                this.legs.press(0, 0, true, false, false);
-            }
+            this.rest();
             return false;
         }
         this.follow(hurry, sneak);
@@ -332,7 +381,9 @@ public final class Navigator {
         Terrain terrain = new Terrain(this.player, this.careful);
         this.avoided.values().removeIf(until -> until < this.player.tickCount);
         this.avoided.keySet().forEach(terrain::forbid);
-        int blocks = this.careful && this.failures < 3 ? 0 : this.hands.backpack().blockCount();
+        this.neighbors().forEach(other -> other.markTowers(terrain));
+        // Whoever does not break anything only builds if there is no other way, and only with what he has
+        Quarry.Stock stock = this.careful || this.quarry.isOpen() ? Quarry.Stock.of(this.careful && this.failures < 3 ? 0 : this.hands.backpack().blockCount()) : this.quarry.stock();
         BlockPos start = this.standing(terrain);
         this.searchJoins = -1;
         if (this.path != null) {
@@ -347,7 +398,7 @@ public final class Navigator {
         this.searchGoal = goal.immutable();
         int level = this.patience.level();
         int limit = level == 0 && this.path == null ? FIRST_LIMIT : LIMITS[level];
-        this.search = new PathFinder(terrain, start, goal, radius, blocks, limit, this.player.getAirSupply(), this.patience);
+        this.search = new PathFinder(terrain, start, goal, radius, stock, limit, this.player.getAirSupply(), this.patience);
         if (this.path == null && this.search.search(SearchTime.slice(this.player.server) * 3)) {
             this.take(this.search.result());
             this.search = null;
@@ -388,6 +439,18 @@ public final class Navigator {
     }
 
     private void take(@Nullable Path found) {
+        if (this.quarry.isOpen() && (found == null || !found.complete())) {
+            // He does not get to the place where he wanted to dig
+            this.quarry.giveUp();
+            this.plannedAt = -100;
+            return;
+        }
+        if (found != null && found.blocks() > this.hands.backpack().blockCount()) {
+            this.quarry.open(found.blocks());
+            this.stop();
+            this.plannedAt = -100;
+            return;
+        }
         if (found == null) {
             if (this.path == null || this.path.size() - this.index <= 1) {
                 this.failures++;
@@ -408,10 +471,12 @@ public final class Navigator {
         BlockPos next = this.path == null || this.index >= this.path.size() ? null : this.path.get(this.index).pos();
         if (this.path != null && this.searchJoins >= this.index && this.searchJoins < this.path.size()
                 && this.path.get(this.searchJoins).pos().equals(found.get(0).pos())) {
-            List<Path.Step> joined = new ArrayList<>(this.path.steps().subList(this.index, this.searchJoins + 1));
+            // The step before belongs to it as well. It is the place he stands on while he builds.
+            int from = Math.max(0, this.index - 1);
+            List<Path.Step> joined = new ArrayList<>(this.path.steps().subList(from, this.searchJoins + 1));
             joined.addAll(found.steps().subList(1, found.size()));
-            this.path = new Path(joined, found.complete(), found.goal());
-            this.index = 0;
+            this.path = new Path(joined, found.complete(), found.goal(), found.blocks());
+            this.index -= from;
         } else {
             this.path = found;
             this.index = this.nearest(found);
@@ -522,10 +587,10 @@ public final class Navigator {
             this.legs.stand();
             return;
         }
-        if (++this.sinceProgress > STUCK_TICKS && !this.working || this.sinceProgress > 600 || this.lingers > LINGER_TICKS) {
+        if (++this.sinceProgress > this.allowed || this.lingers > LINGER_TICKS) {
             this.failures++;
             this.lingers = 0;
-            this.remember(way.get(this.index).pos());
+            this.remember(way.get(this.index).pos(), this.allowed == BUILD_TICKS);
             if (NemesisConfig.DEBUG.get()) {
                 ProjectNemesis.LOGGER.info("{} at {}: stuck on the way to {}. {}", this.player.getGameProfile().getName(), this.player.position(), way.get(this.index),
                         this.describe(way.get(this.index).pos()));
@@ -560,12 +625,16 @@ public final class Navigator {
         return now < this.politeUntil;
     }
 
-    /** What did not work twice will not work the third time. He looks for another way. */
-    private void remember(BlockPos pos) {
+    /**
+     * What did not work twice will not work the third time. He looks for another way.
+     *
+     * @param surely something is in the way, so once is enough
+     */
+    private void remember(BlockPos pos, boolean surely) {
         if (this.stuckAt.size() > 50) {
             this.stuckAt.clear();
         }
-        if (this.stuckAt.merge(pos, 1, Integer::sum) >= 2) {
+        if (this.stuckAt.merge(pos, 1, Integer::sum) >= 2 || surely) {
             this.stuckAt.remove(pos);
             this.avoided.put(pos, this.player.tickCount + AVOID_TICKS);
         }
@@ -575,6 +644,8 @@ public final class Navigator {
         BlockPos pos = step.pos();
         BlockPos feet = Hunter.cell(this.player);
         BlockPos before = this.index > 0 ? this.path.get(this.index - 1).pos() : feet;
+        this.allowed = STUCK_TICKS;
+        this.tower = step.kind() == Path.Kind.PILLAR ? this.tower : null;
         if (this.openDoor(pos) || this.makeRoom(step, before)) {
             return;
         }
@@ -618,10 +689,6 @@ public final class Navigator {
         double dx = point.x - this.player.getX();
         double dz = point.z - this.player.getZ();
         return Math.sqrt(dx * dx + dz * dz);
-    }
-
-    private float yawTo(Vec3 point) {
-        return (float) (Mth.atan2(point.z - this.player.getZ(), point.x - this.player.getX()) * Mth.RAD_TO_DEG) - 90.0F;
     }
 
     /**
@@ -691,7 +758,7 @@ public final class Navigator {
         // He runs where he looks. Usually that is a few steps ahead, but beside a wall it has to be exactly the right way.
         Path.Step ahead = this.path.get(Math.min(this.path.size() - 1, this.index + 3));
         this.legs.look((careful || this.player.horizontalCollision ? target : Vec3.atBottomCenterOf(ahead.pos())).add(0.0, 1.5, 0.0), 22.0F);
-        float direction = this.yawTo(target);
+        float direction = this.legs.yawTo(target);
         double distance = this.flatDistance(target);
         boolean jump = false;
         boolean sprint = hurry;
@@ -765,7 +832,7 @@ public final class Navigator {
         } else if (centered) {
             this.legs.press(0, 0, up, false, false);
         } else {
-            this.legs.walk(this.yawTo(middle), up, false, false);
+            this.legs.walk(this.legs.yawTo(middle), up, false, false);
         }
     }
 
@@ -781,9 +848,9 @@ public final class Navigator {
         if (this.flatDistance(target) < (down ? 0.15 : 0.25)) {
             this.legs.press(0, 0, up && !down, false, down && !this.player.onGround());
         } else if (down && this.player.onGround()) {
-            this.legs.walk(this.yawTo(target), false, false, false);
+            this.legs.walk(this.legs.yawTo(target), false, false, false);
         } else {
-            this.legs.walk(this.yawTo(target), up && !down || !this.player.isUnderWater() && !down, hurry && !this.gasping, false);
+            this.legs.walk(this.legs.yawTo(target), up && !down || !this.player.isUnderWater() && !down, hurry && !this.gasping, false);
         }
     }
 
@@ -794,7 +861,7 @@ public final class Navigator {
         if (this.gasping || this.swimsAhead() < 4 || this.player.getFoodData().getFoodLevel() <= 6) {
             return false;
         }
-        float yaw = this.yawTo(Vec3.atBottomCenterOf(pos));
+        float yaw = this.legs.yawTo(Vec3.atBottomCenterOf(pos));
         if (!this.player.isUnderWater()) {
             this.legs.turn(yaw, 40.0F, 25.0F);
             this.legs.press(1, 0, false, false, true);
@@ -807,13 +874,20 @@ public final class Navigator {
         return true;
     }
 
-    /** How many of the next steps are in the water. */
+    /** How many of the next steps are in water that is deep enough to dive. */
     private int swimsAhead() {
         int count = 0;
-        while (count < 6 && this.path != null && this.index + count < this.path.size() && this.path.get(this.index + count).kind() == Path.Kind.SWIM) {
+        while (count < 6 && this.path != null && this.index + count < this.path.size() && this.path.get(this.index + count).kind() == Path.Kind.SWIM
+                && this.isDeep(this.path.get(this.index + count).pos())) {
             count++;
         }
         return count;
+    }
+
+    /** In a brook that only reaches up to his knees nobody gets his head under water, no matter how long he tries. */
+    private boolean isDeep(BlockPos pos) {
+        Level level = this.player.level();
+        return level.getFluidState(pos).is(FluidTags.WATER) && (level.getFluidState(pos.below()).is(FluidTags.WATER) || level.getFluidState(pos.above()).is(FluidTags.WATER));
     }
 
     // ------------------------------------------------------------------ Doors, digging, building
@@ -831,7 +905,7 @@ public final class Navigator {
                     this.doorPause = 12;
                 }
                 if (this.flatDistance(center) > 1.6) {
-                    this.legs.walk(this.yawTo(center), false, false, false);
+                    this.legs.walk(this.legs.yawTo(center), false, false, false);
                 } else {
                     this.legs.stand();
                 }
@@ -942,6 +1016,7 @@ public final class Navigator {
                     return false;
                 }
                 this.working = true;
+                this.allowed = DIG_TICKS;
                 this.legs.stand();
                 if (this.player.isInWater()) {
                     // With his feet on the ground he digs five times as fast as floating
@@ -1038,10 +1113,10 @@ public final class Navigator {
         return false;
     }
 
-    /** He was pushed or has fallen off what he is building, so this plan does not fit anymore. */
-    private boolean hasFallen(BlockPos before) {
-        Vec3 place = Vec3.atBottomCenterOf(before);
-        if (!this.player.onGround() || this.player.getY() > before.getY() - 0.6 && this.flatDistance(place) < 1.5) {
+    /** He was pushed or has fallen off what he is building, or he has no blocks left. Then this plan does not fit anymore. */
+    private boolean isOver(BlockPos before) {
+        boolean there = !this.player.onGround() || this.player.getY() > before.getY() - 0.6 && this.flatDistance(Vec3.atBottomCenterOf(before)) < 1.5;
+        if (there && this.hands.backpack().blockCount() > 0) {
             return false;
         }
         this.stop();
@@ -1049,11 +1124,16 @@ public final class Navigator {
         return true;
     }
 
+    private void build() {
+        this.working = true;
+        this.allowed = BUILD_TICKS;
+    }
+
     private void bridge(BlockPos before, BlockPos pos) {
-        if (this.hasFallen(before)) {
+        if (this.isOver(before)) {
             return;
         }
-        this.working = true;
+        this.build();
         Vec3 edge = Vec3.atBottomCenterOf(before);
         Direction side = Direction.getNearest(pos.getX() - before.getX(), 0.0F, pos.getZ() - before.getZ());
         double gone = (this.player.getX() - edge.x) * side.getStepX() + (this.player.getZ() - edge.z) * side.getStepZ();
@@ -1062,7 +1142,7 @@ public final class Navigator {
         if (gone < (low ? 0.05 : 0.25) || low && gone > 0.19) {
             // Sneaks to the edge, so he does not fall
             this.legs.look(Vec3.atCenterOf(pos.below()), 30.0F);
-            this.legs.walk(this.yawTo(Vec3.atBottomCenterOf(low && gone > 0.19 ? before : pos)), false, false, true);
+            this.legs.walk(this.legs.yawTo(Vec3.atBottomCenterOf(low && gone > 0.19 ? before : pos)), false, false, true);
             return;
         }
         this.legs.press(0, 0, false, false, true);
@@ -1076,10 +1156,10 @@ public final class Navigator {
 
     /** Puts a block into the water, right here or around a corner, while he floats next to it. */
     private void raft(BlockPos before, BlockPos cell) {
-        this.working = true;
+        this.build();
         Vec3 place = Vec3.atBottomCenterOf(before);
         if (this.flatDistance(place) > 0.18) {
-            this.legs.walk(this.yawTo(place), true, false, false);
+            this.legs.walk(this.legs.yawTo(place), true, false, false);
             if (this.flatDistance(place) > 0.4) {
                 return;
             }
@@ -1116,21 +1196,70 @@ public final class Navigator {
     }
 
     private void pillar(BlockPos before) {
-        if (this.hasFallen(before)) {
+        if (this.isOver(before) || this.leavesItToOthers(before)) {
             return;
         }
-        this.working = true;
+        this.build();
+        this.tower = before;
+        boolean shared = this.isShared(before);
         Vec3 middle = Vec3.atBottomCenterOf(before);
         this.legs.look(Vec3.atCenterOf(before.below()), 40.0F);
-        if (this.flatDistance(middle) > 0.22 && this.player.onGround()) {
-            this.legs.walk(this.yawTo(middle), false, false, true);
+        if (this.flatDistance(middle) > (shared ? 0.4 : 0.22) && this.player.onGround()) {
+            this.legs.walk(this.legs.yawTo(middle), false, false, true);
             return;
         }
-        this.legs.press(0, 0, true, false, false);
+        this.legs.press(0, 0, !shared || this.hopsNow(), false, false);
         if (this.player.getY() > before.getY() + 1.0 && this.floorMissing(before)) {
             if (this.hands.place(before.below(), Direction.UP)) {
                 this.sinceProgress = 0;
             }
         }
+    }
+
+    // ------------------------------------------------------------------ Others who build
+
+    private Stream<Navigator> neighbors() {
+        return Rivals.get(this.player.server).bodies().stream()
+                .filter(other -> other != this.player && other.isAlive() && other.level() == this.player.level() && other.distanceToSqr(this.player) < NEIGHBORS * NEIGHBORS)
+                .map(other -> other.nemesisBrain().hunter().navigator());
+    }
+
+    /** So that everybody else looks for his own place for a tower. */
+    private void markTowers(Terrain terrain) {
+        for (int i = this.index; this.path != null && i < this.path.size(); i++) {
+            if (this.path.get(i).kind() == Path.Kind.PILLAR) {
+                terrain.crowd(this.path.get(i).pos());
+            }
+        }
+    }
+
+    private boolean buildsIn(BlockPos pos) {
+        return this.tower != null && this.tower.getX() == pos.getX() && this.tower.getZ() == pos.getZ();
+    }
+
+    /**
+     * Somebody else has already begun to build here, so he thinks again. If there is no better place for him, for example in a
+     * narrow shaft, he joins him.
+     */
+    private boolean leavesItToOthers(BlockPos before) {
+        int now = this.player.tickCount;
+        if (this.buildsIn(before) || now < this.sharesUntil || this.neighbors().noneMatch(other -> other.buildsIn(before))) {
+            return false;
+        }
+        this.sharesUntil = now + SHARE_TICKS;
+        this.stop();
+        this.plannedAt = -100;
+        return true;
+    }
+
+    /** Whether somebody is in the place where the next block has to go. */
+    private boolean isShared(BlockPos pos) {
+        AABB column = new AABB(pos).deflate(0.01, 0.0, 0.01).expandTowards(0.0, 1.0, 0.0);
+        return !this.player.level().getEntitiesOfClass(LivingEntity.class, column, other -> other != this.player && other.isAlive() && !other.isSpectator()).isEmpty();
+    }
+
+    /** All of them count the same ticks, so all of them are in the air at the same time. Then one of them places the block for everybody. */
+    private boolean hopsNow() {
+        return this.player.server.getTickCount() % HOP_TICKS == 0;
     }
 }

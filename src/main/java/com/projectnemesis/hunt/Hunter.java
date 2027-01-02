@@ -1,6 +1,5 @@
 package com.projectnemesis.hunt;
 
-import com.projectnemesis.ProjectNemesis;
 import com.projectnemesis.body.Backpack;
 import com.projectnemesis.body.NemesisPlayer;
 import com.projectnemesis.brain.NemesisBrain;
@@ -67,16 +66,13 @@ public final class Hunter {
 
     /** This far he walks around while there is nothing to do. */
     private static final int STROLL = 10;
-    /** Ticks without any movement after which he tries something else. */
-    private static final int STEP_ASIDE = 160;
-    private static final int DIG_OUT = 400;
-    private static final int HELPLESS = 700;
 
     private final NemesisPlayer player;
     private final NemesisBrain brain;
     private final Navigator navigator;
     private final Traveler traveler;
     private final Chase chase;
+    private final Impasse impasse;
     private Activity activity = Activity.WAITING;
     @Nullable
     private ItemEntity wanted;
@@ -90,13 +86,6 @@ public final class Hunter {
     private BlockPos strollTo;
     private int strollAgain;
     private float gaze;
-    /** Where he was a second ago, and for how long he has wanted to get somewhere without moving at all. */
-    private Vec3 restedAt = Vec3.ZERO;
-    private int stuck;
-    /** A few steps to the side, because something does not work. */
-    @Nullable
-    private BlockPos aside;
-    private int asideUntil;
 
     public Hunter(NemesisPlayer player, NemesisBrain brain) {
         this.player = player;
@@ -104,6 +93,7 @@ public final class Hunter {
         this.navigator = new Navigator(player);
         this.traveler = new Traveler(player, this.navigator);
         this.chase = new Chase(player, this.navigator);
+        this.impasse = new Impasse(player, this.navigator);
     }
 
     public Activity activity() {
@@ -126,7 +116,7 @@ public final class Hunter {
 
     /** For how many ticks he has wanted to get somewhere without moving at all. */
     public int stuck() {
-        return this.stuck;
+        return this.impasse.still();
     }
 
     /** Switched off: nothing moves anymore. */
@@ -142,45 +132,10 @@ public final class Hunter {
      * @param calm no enemy is close
      */
     public void tick(Mission mission, @Nullable LivingEntity prey, Approach approach, boolean calm) {
-        if (this.aside != null && this.player.tickCount < this.asideUntil && !cell(this.player).closerThan(this.aside, 1.5)) {
-            this.navigator.walkTo(this.aside, 1.0, true);
-        } else {
-            this.aside = null;
+        if (!this.impasse.stepsAside()) {
             this.act(mission, prey, approach, calm);
         }
-        this.watch();
-    }
-
-    /** Somebody who wants to get somewhere but does not move for a long time helps himself, whatever the reason is. */
-    private void watch() {
-        if (this.player.tickCount % 20 != 0) {
-            return;
-        }
-        boolean tries = this.navigator.isAsked() && !this.navigator.isWorking();
-        boolean still = this.player.position().distanceToSqr(this.restedAt) < 0.5;
-        this.restedAt = this.player.position();
-        this.stuck = tries && still ? this.stuck + 20 : 0;
-        if (this.stuck == 0) {
-            return;
-        }
-        if (this.stuck % STEP_ASIDE == 0) {
-            this.navigator.startOver();
-            this.aside = Spots.near(this.player.serverLevel(), cell(this.player), 4.0, this.player.getRandom());
-            this.asideUntil = this.player.tickCount + 60;
-        }
-        if (this.stuck == DIG_OUT) {
-            // Not even that has helped
-            this.navigator.digOut();
-        }
-        if (this.stuck >= HELPLESS) {
-            this.stuck = 0;
-            BlockPos here = cell(this.player);
-            Spots.around(this.player.serverLevel(), here, 5.0).stream().filter(spot -> !spot.equals(here)).findFirst().ifPresent(spot -> {
-                Vec3 place = Spots.footing(this.player.level(), spot);
-                ProjectNemesis.LOGGER.debug("{} was stuck at {}", this.player.getGameProfile().getName(), this.player.position());
-                this.player.teleportTo(this.player.serverLevel(), place.x, place.y, place.z, this.player.getYRot(), this.player.getXRot());
-            });
-        }
+        this.impasse.watch();
     }
 
     private void act(Mission mission, @Nullable LivingEntity prey, Approach approach, boolean calm) {
@@ -238,10 +193,7 @@ public final class Hunter {
             return;
         }
         this.navigator.stop();
-        this.player.legs().stand();
-        if (this.player.isInWater()) {
-            this.player.legs().press(0, 0, true, false, false);
-        }
+        this.navigator.rest();
         if (post.activity() == Activity.HIDING) {
             boolean closing = this.player.tickCount % 10 == 0 && !Shelter.close(this.player);
             if (!closing && !(Shelter.isClosed(this.player) && this.recover())) {
@@ -316,10 +268,7 @@ public final class Hunter {
     private void idle() {
         this.activity = Activity.WAITING;
         this.navigator.stop();
-        this.player.legs().stand();
-        if (this.player.isInWater()) {
-            this.player.legs().press(0, 0, true, false, false);
-        }
+        this.navigator.rest();
     }
 
     // ------------------------------------------------------------------ Getting there

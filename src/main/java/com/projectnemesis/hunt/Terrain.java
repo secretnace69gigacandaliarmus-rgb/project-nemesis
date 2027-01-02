@@ -5,6 +5,8 @@ import com.projectnemesis.brain.sense.Surveyor;
 import com.projectnemesis.config.NemesisConfig;
 import com.projectnemesis.squad.Squads;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import it.unimi.dsi.fastutil.longs.LongSet;
 import it.unimi.dsi.fastutil.objects.Reference2DoubleOpenHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -12,6 +14,7 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.AbstractBannerBlock;
 import net.minecraft.world.level.block.BedBlock;
@@ -25,6 +28,7 @@ import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 import javax.annotation.Nullable;
@@ -69,6 +73,12 @@ final class Terrain {
     private static final int TOP_MASK = 31;
     /** And for an open trapdoor the side at which it stands upright. */
     private static final int PANEL_SHIFT = 21;
+    /** Running water. It pushes everybody away who stands in it, in one of eight directions. */
+    static final int RUNS = 1 << 24;
+    private static final int CURRENT_SHIFT = 25;
+    /** How fast somebody wades through still water, and how fast running water carries him away, in blocks per tick. */
+    private static final double WADING = 0.098;
+    private static final double CURRENT = 0.07;
 
     /** As high as a player can jump, with a little reserve. */
     static final double JUMP = 1.22;
@@ -89,6 +99,8 @@ final class Terrain {
     /** Nobody digs through a treasure. */
     private final Set<BlockPos> treasures;
     private final Long2IntOpenHashMap known = new Long2IntOpenHashMap(4096);
+    /** Columns in which somebody else builds a tower at the moment. */
+    private final LongSet crowded = new LongOpenHashSet();
     private final Reference2DoubleOpenHashMap<BlockState> digging = new Reference2DoubleOpenHashMap<>();
     private final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
     private LevelChunk chunk;
@@ -114,9 +126,18 @@ final class Terrain {
         this.digging.defaultReturnValue(-2.0);
     }
 
-    /** Half hearts he gives away for a short way down. Whoever may dig does not need that, and whoever is weak stays up there. */
+    /** Half hearts he gives away for a short way down. Whoever is weak stays up there. */
     int mayLose() {
-        return this.digs || this.player == null ? 0 : Mth.clamp((int) (this.player.getHealth() / 3.0F) - 1, 0, 5);
+        return this.player == null ? 0 : Mth.clamp((int) (this.player.getHealth() / 3.0F) - 1, 0, 5);
+    }
+
+    /** Somebody else builds a tower here. Two of them at the same place only get in each other's way. */
+    void crowd(BlockPos pos) {
+        this.crowded.add(ChunkPos.asLong(pos.getX(), pos.getZ()));
+    }
+
+    boolean isCrowded(int x, int z) {
+        return !this.crowded.isEmpty() && this.crowded.contains(ChunkPos.asLong(x, z));
     }
 
     /** Nobody goes through this block, whatever it looks like. */
@@ -159,8 +180,8 @@ final class Terrain {
         }
         int flags = 0;
         FluidState fluid = state.getFluidState();
-        if (fluid.is(FluidTags.WATER) && fluid.getOwnHeight() > SHALLOW) {
-            flags |= WATER;
+        if (fluid.is(FluidTags.WATER)) {
+            flags |= (fluid.getOwnHeight() > SHALLOW ? WATER : 0) | (fluid.isSource() ? 0 : this.current(fluid, x, y, z));
         }
         if (Surveyor.hurts(state)) {
             flags |= HARMFUL;
@@ -206,6 +227,27 @@ final class Terrain {
             }
         }
         return flags;
+    }
+
+    /** In which direction running water flows. */
+    private int current(FluidState fluid, int x, int y, int z) {
+        for (Direction side : Direction.Plane.HORIZONTAL) {
+            if (this.level.getChunkSource().getChunkNow(x + side.getStepX() >> 4, z + side.getStepZ() >> 4) == null) {
+                return 0;
+            }
+        }
+        Vec3 flow = fluid.getFlow(this.level, this.cursor.set(x, y, z));
+        return flow.horizontalDistanceSqr() < 0.01 ? 0 : RUNS | ((int) Math.round(Mth.atan2(flow.z, flow.x) / Math.PI * 4.0) & 7) << CURRENT_SHIFT;
+    }
+
+    /** How many times as long as in still water it takes to wade through this place in this direction. */
+    double against(int x, int y, int z, int dx, int dz) {
+        int flags = this.at(x, y, z);
+        if ((flags & RUNS) == 0) {
+            return 1.0;
+        }
+        double angle = (flags >> CURRENT_SHIFT & 7) * Math.PI / 4.0;
+        return WADING / (WADING + CURRENT * (Math.cos(angle) * dx + Math.sin(angle) * dz) / Math.hypot(dx, dz));
     }
 
     /** How much room there is on the highest part of it, 1 for a whole block. */

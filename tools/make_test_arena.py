@@ -7,8 +7,9 @@ import pathlib
 import struct
 
 RESOURCES = pathlib.Path(__file__).resolve().parent.parent / "src/gametest/resources/data"
-# The normal tests, and the two long ones that only run on request
-TARGETS = [RESOURCES / name / "structures/arena.nbt" for name in ("projectnemesis", "projectnemesis_proof", "projectnemesis_wild")]
+# The normal tests, and the special suites that only run on request
+SUITES = ("", "_proof", "_wild", "_measure", "_floors", "_war", "_stuck", "_wildwar", "_profile")
+TARGETS = [RESOURCES / f"projectnemesis{suite}" / "structures/arena.nbt" for suite in SUITES]
 DATA_VERSION = 3465  # Minecraft 1.20.1
 SIZE = (24, 8, 24)
 WALL_HEIGHT = 5

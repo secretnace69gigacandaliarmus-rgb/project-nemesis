@@ -36,6 +36,7 @@ import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.MinecraftForge;
@@ -171,7 +172,22 @@ final class Arena {
         Vec3 spot = this.at(12, 12).add(x, 0.0, z - 100.0);
         BlockPos column = BlockPos.containing(spot);
         this.level.getChunkAt(column);
-        return new Vec3(spot.x, this.level.getHeightmapPos(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, column).getY(), spot.z);
+        return new Vec3(spot.x, this.level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING, column).getY(), spot.z);
+    }
+
+    /** The next place near these coordinates that is not in the water, looking further away in steps of this size. */
+    BlockPos land(int x, int z, double step) {
+        BlockPos pos = BlockPos.ZERO;
+        for (int i = 0; i < 60; i++) {
+            int px = x + (int) (Math.cos(i * 2.4) * i * step);
+            int pz = z + (int) (Math.sin(i * 2.4) * i * step);
+            this.level.getChunk(px >> 4, pz >> 4);
+            pos = this.level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, new BlockPos(px, 0, pz));
+            if (this.level.getBlockState(pos.below()).getFluidState().isEmpty()) {
+                return pos;
+            }
+        }
+        return pos;
     }
 
     /** Joins with exactly these things: weapon first, then whatever else he should carry. Armor and shields are put on. */

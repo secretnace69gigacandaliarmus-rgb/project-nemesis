@@ -484,6 +484,14 @@ public final class Backpack {
         return Math.ceil(hardness / speed);
     }
 
+    /** Natural ground, and what falls out of it is good to build with. Without a pickaxe nothing falls out of stone. */
+    public boolean canDigUp(BlockState state) {
+        boolean ground = state.is(BlockTags.DIRT) || state.is(BlockTags.BASE_STONE_OVERWORLD) || state.is(BlockTags.BASE_STONE_NETHER) || state.is(BlockTags.TERRACOTTA)
+                || state.is(Tags.Blocks.SANDSTONE) || state.is(Tags.Blocks.END_STONES);
+        int tool = ground && state.requiresCorrectToolForDrops() ? this.tool(state) : NONE;
+        return ground && (!state.requiresCorrectToolForDrops() || tool != NONE && this.player.getInventory().getItem(tool).isCorrectToolForDrops(state));
+    }
+
     // ------------------------------------------------------------------ Armor and other things to wear
 
     private static double worth(ItemStack stack, EquipmentSlot slot) {

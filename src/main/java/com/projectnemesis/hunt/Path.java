@@ -11,8 +11,9 @@ import java.util.Map;
  *
  * @param complete whether it ends at the goal, otherwise only closer to it
  * @param goal     what it was searched for
+ * @param blocks   so many blocks he needs to build it
  */
-record Path(List<Step> steps, boolean complete, BlockPos goal) {
+record Path(List<Step> steps, boolean complete, BlockPos goal, int blocks) {
     /** RAFT: he puts a block into the water next to something solid and climbs onto it. */
     enum Kind { WALK, UP, DOWN, LEAP, BRIDGE, PILLAR, DIG_DOWN, CLIMB, SWIM, RAFT }
 

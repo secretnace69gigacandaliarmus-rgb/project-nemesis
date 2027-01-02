@@ -83,6 +83,11 @@ public final class Legs {
         this.press(FORWARD_KEY[key], LEFT_KEY[key], jump, sprint, sneak);
     }
 
+    /** The direction in which this point is. */
+    public float yawTo(Vec3 point) {
+        return (float) (Mth.atan2(point.z - this.player.getZ(), point.x - this.player.getX()) * Mth.RAD_TO_DEG) - 90.0F;
+    }
+
     public void steer(Steering steering, boolean jump) {
         this.press(steering.forward, steering.left, jump, steering.sprint, false);
     }

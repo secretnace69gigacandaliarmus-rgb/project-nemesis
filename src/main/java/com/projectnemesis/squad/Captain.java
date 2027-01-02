@@ -1,6 +1,7 @@
 package com.projectnemesis.squad;
 
 import com.projectnemesis.body.NemesisPlayer;
+import com.projectnemesis.hunt.Hunter;
 import com.projectnemesis.hunt.Spots;
 import com.projectnemesis.rival.Rival;
 import net.minecraft.core.BlockPos;
@@ -141,6 +142,10 @@ public final class Captain {
             this.rings.clear();
         }
         List<BlockPos> spots = Spots.ring(level, center, inner, outer, count);
+        if (spots.isEmpty()) {
+            // It is on top of a pole, under water or in a hole where nobody has room, so they wait at the surface
+            spots = Spots.ring(level, Hunter.surface(level, center.offset(2, 0, 0)), inner, outer, count);
+        }
         this.rings.put(about, new Ring(level, center.immutable(), count, now, spots));
         return spots;
     }

@@ -13,7 +13,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
@@ -129,7 +128,7 @@ public final class WildTests {
             this.trip = trip;
             this.clock = 0;
             this.closest = 1.0E9;
-            BlockPos place = this.land(trip.x, trip.z);
+            BlockPos place = this.arena.land(trip.x, trip.z, 3.0);
             if (trip.hideout == Hideout.CAVE) {
                 place = place.below(22);
                 BlockPos.betweenClosed(place.offset(-2, -1, -2), place.offset(2, 3, 2)).forEach(pos -> this.level.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState()));
@@ -145,26 +144,11 @@ public final class WildTests {
             this.spot = Vec3.atBottomCenterOf(place);
             this.arena.move(this.player, this.spot);
             double angle = trip.x * 0.37;
-            BlockPos start = this.land(trip.x + (int) (Math.cos(angle) * trip.distance), trip.z + (int) (Math.sin(angle) * trip.distance));
+            BlockPos start = this.arena.land(trip.x + (int) (Math.cos(angle) * trip.distance), trip.z + (int) (Math.sin(angle) * trip.distance), 3.0);
             this.nemesis = Rivals.get(this.arena.server()).summon(this.level, Vec3.atBottomCenterOf(start), this.player);
             this.nemesis.rival().setPersonality(Personality.BERSERKER);
             this.distance = this.nemesis.distanceTo(this.player);
             NemesisConfig.LEARNING.set(false);
-        }
-
-        /** The next place near these coordinates that is not in the sea. */
-        private BlockPos land(int x, int z) {
-            BlockPos pos = BlockPos.ZERO;
-            for (int i = 0; i < 60; i++) {
-                int px = x + (int) (Math.cos(i * 2.4) * i * 3.0);
-                int pz = z + (int) (Math.sin(i * 2.4) * i * 3.0);
-                this.level.getChunk(px >> 4, pz >> 4);
-                pos = this.level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, new BlockPos(px, 0, pz));
-                if (this.level.getBlockState(pos.below()).getFluidState().isEmpty()) {
-                    return pos;
-                }
-            }
-            return pos;
         }
     }
 }

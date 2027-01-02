@@ -31,6 +31,8 @@ final class PathFinder {
     private static final double[] FALL = {0.0, 3.0, 5.0, 7.0};
     /** From higher up it hurts. So many ticks of running around are better than to lose half a heart. */
     private static final double HURTS = 35.0;
+    /** Extra ticks for a tower where somebody else builds one already. */
+    private static final double CROWDED = 10.0;
     /** Extra ticks for a jump that ends badly if he misses. */
     private static final double RISK = 14.0;
     private static final int MAX_WATER_FALL = 24;
@@ -55,6 +57,7 @@ final class PathFinder {
     private final BlockPos goal;
     private final double radius;
     private final int limit;
+    private final Quarry.Stock stock;
     private final int blocks;
     /** So many half hearts he may lose on the way by jumping down. */
     private final int mayLose;
@@ -107,11 +110,12 @@ final class PathFinder {
     private int found = -1;
 
     /** @param air how long he can still hold his breath, in ticks */
-    PathFinder(Terrain terrain, BlockPos start, BlockPos goal, double radius, int blocks, int limit, int air, Patience patience) {
+    PathFinder(Terrain terrain, BlockPos start, BlockPos goal, double radius, Quarry.Stock stock, int limit, int air, Patience patience) {
         this.terrain = terrain;
         this.goal = goal;
         this.radius = radius;
-        this.blocks = NemesisConfig.BUILDING.get() ? blocks : 0;
+        this.stock = stock;
+        this.blocks = NemesisConfig.BUILDING.get() ? stock.all() : 0;
         this.limit = limit;
         this.patience = patience;
         this.mayLose = terrain.mayLose();
@@ -216,6 +220,17 @@ final class PathFinder {
         return this.inVain(x, z) ? this.swim : SWIM;
     }
 
+    /** Ticks for the next place on the same level: on foot, or through the water with or against the current. */
+    private double pace(int x, int y, int z, int dx, int dz) {
+        int feet = this.terrain.at(x, y, z);
+        boolean diagonal = dx != 0 && dz != 0;
+        if ((feet & (Terrain.WATER | Terrain.RUNS)) == 0) {
+            return diagonal ? DIAGONAL : WALK;
+        }
+        double still = (feet & Terrain.WATER) != 0 ? this.swim(x, z) : SWIM;
+        return still * (diagonal ? 1.41 : 1.0) * this.terrain.against(x, y, z, dx, dz);
+    }
+
     /** Whether his head is under water there. */
     private boolean isUnder(int node) {
         return this.flooded[node] || (this.terrain.at(this.xs[node], this.ys[node] + 1, this.zs[node]) & Terrain.WATER) != 0;
@@ -244,7 +259,7 @@ final class PathFinder {
             steps.add(new Path.Step(new BlockPos(this.xs[at], this.ys[at], this.zs[at]), Path.Kind.values()[this.kind[at]]));
         }
         Collections.reverse(steps);
-        return new Path(steps, this.found >= 0, this.goal);
+        return new Path(steps, this.found >= 0, this.goal, this.placed[node]);
     }
 
     // ------------------------------------------------------------------ Where he can go from here
@@ -273,7 +288,7 @@ final class PathFinder {
                     && t.free(tx, y, z) && t.free(tx, y + 1, z) && t.free(x, y, tz) && t.free(x, y + 1, tz)
                     && ((t.at(tx, y, z) | t.at(x, y, tz) | t.at(tx, y, tz)) & Terrain.DOOR) == 0) {
                 boolean swims = (t.at(tx, y, tz) & Terrain.WATER) != 0;
-                this.offer(tx, y, tz, this.cost[node] + (swims ? this.swim(tx, tz) * 1.41 : DIAGONAL), node, swims ? Path.Kind.SWIM : Path.Kind.WALK, used);
+                this.offer(tx, y, tz, this.cost[node] + this.pace(tx, y, tz, corner[0], corner[1]), node, swims ? Path.Kind.SWIM : Path.Kind.WALK, used);
             }
         }
         this.upwards(node, x, y, z, wet, firm, used);
@@ -308,7 +323,7 @@ final class PathFinder {
         if (body < Terrain.IMPOSSIBLE) {
             if (t.stands(tx, y, tz)) {
                 boolean swims = (feet & Terrain.WATER) != 0;
-                this.offer(tx, y, tz, here + body + (swims ? this.swim(tx, tz) : WALK), node, swims ? Path.Kind.SWIM : Path.Kind.WALK, used);
+                this.offer(tx, y, tz, here + body + this.pace(tx, y, tz, dx, dz), node, swims ? Path.Kind.SWIM : Path.Kind.WALK, used);
             } else {
                 // Down over the edge
                 for (int d = 1; d <= MAX_WATER_FALL; d++) {
@@ -328,7 +343,7 @@ final class PathFinder {
                 int gap = t.at(tx, y - 1, tz);
                 boolean inVain = this.inVain(tx, tz) && this.overWater(tx, y, tz);
                 if (firm && used < this.blocks && (gap & (Terrain.SOLID | Terrain.UNLOADED | Terrain.CLUTTER)) == 0 && !inVain) {
-                    this.offer(tx, y, tz, here + body + BRIDGE, node, Path.Kind.BRIDGE, used + 1);
+                    this.offer(tx, y, tz, here + body + BRIDGE + this.stock.price(used), node, Path.Kind.BRIDGE, used + 1);
                 }
                 if (firm && body == 0.0) {
                     this.leap(node, x, y, z, dx, dz, used);
@@ -363,7 +378,7 @@ final class PathFinder {
         }
         int needed = t.anchor(tx, y, tz);
         if (needed > 0 && used + needed <= this.blocks) {
-            this.offer(tx, y + 1, tz, this.cost[node] + RAFT * (needed + 1), node, Path.Kind.RAFT, used + needed);
+            this.offer(tx, y + 1, tz, this.cost[node] + RAFT * (needed + 1) + this.stock.price(used) * needed, node, Path.Kind.RAFT, used + needed);
         }
     }
 
@@ -441,7 +456,7 @@ final class PathFinder {
             // A slab or a carpet has to go first, otherwise there is no room for the block under his feet
             double head = t.clear(x, y + 2, z) + (this.parent[node] < 0 ? t.clear(x, y, z) : 0.0) + t.sweep(x, y, z) + t.lift(x, y + 2, z);
             if (head < Terrain.IMPOSSIBLE) {
-                this.offer(x, y + 1, z, here + head + PILLAR, node, Path.Kind.PILLAR, used + 1);
+                this.offer(x, y + 1, z, here + head + PILLAR + this.stock.price(used) + (t.isCrowded(x, z) ? CROWDED : 0.0), node, Path.Kind.PILLAR, used + 1);
             }
         }
     }
